@@ -1065,6 +1065,7 @@ html[data-fab="center"] .fab { right: auto; left: 50%; transform: translateX(-50
   function enabledCards(keep) { return state.cards.filter(function (c) { return c.on !== false || c.id === keep; }); }
 
   /* ----- Formulario de gasto, estilo Registro de Gastos del Excel ----- */
+  function pmDefault() { var k = shiftKey(CUR_KEY, 1), n = 0; while (state.closed && state.closed[k] && n < 11) { k = shiftKey(k, 1); n++; } return k; }
   function pmText(dateStr, off) {
     var k = shiftKey(dateStr.slice(0, 7), off), w = off === 0 ? "Este mes" : off === 1 ? "Próximo mes" : off === -1 ? "Mes anterior" : "Mes";
     return w + " (" + monthName(k) + (off === 0 ? "" : " " + k.slice(0, 4)) + ")";
@@ -1074,7 +1075,7 @@ html[data-fab="center"] .fab { right: auto; left: 50%; transform: translateX(-50
     var first = enabledCards()[0];
     var d = t || { amt: "", desc: "", cat: "mercado", card: first ? first.id : "", date: defaultDate(k), split: allIds(), inst: null, usd: null, note: "" };
     var c0 = cardOf(d.card), credit0 = c0 && c0.kind === "Crédito";
-    var off = t ? mDiff(t.date.slice(0, 7), t.pm) : mDiff(d.date.slice(0, 7), shiftKey(CUR_KEY, 1)), offs = [-1, 0, 1];
+    var off = t ? mDiff(t.date.slice(0, 7), t.pm) : mDiff(d.date.slice(0, 7), pmDefault()), offs = [-1, 0, 1, 2, 3, 4];
     if (offs.indexOf(off) < 0) offs.push(off);
     var inst = d.inst || { n: 1, free: true, rate: "" }, spl = splitOf(d), amtVal = d.usd != null ? d.usd : d.amt;
     var own = spl.length === state.people.length ? "ambos" : (spl.length === 1 ? spl[0] : "ambos");
@@ -1092,10 +1093,10 @@ html[data-fab="center"] .fab { right: auto; left: 50%; transform: translateX(-50
       '<div class="two"><div class="field"><label for="f-cat">Categoría</label>' + sel("f-cat", catsAZ().map(function (c) { return [c.id, c.name]; }).concat([["__new", "➕ Nueva categoría…"]]), d.cat) + '<span class="hint" id="cat-hint" hidden></span></div>' +
       '<div class="field"><label for="f-medio">Tarjeta / medio de pago</label>' + sel("f-medio", enabledCards(d.card).map(function (c) { return [c.id, c.name + " (" + c.kind + (dos() ? " · " + ownerName(c) : "") + ")"]; }), d.card) + "</div></div>" +
       '<div class="field" id="newcat-wrap" hidden><label for="f-newcat">Nombre de la categoría nueva</label><input id="f-newcat" name="newcat" autocomplete="off" placeholder="Ej: Gimnasio"></div>' +
+      '<div class="field"><label for="f-fecha">Fecha del gasto (cuándo lo compraste)</label><input id="f-fecha" name="fecha" type="date" value="' + d.date + '"></div>' +
       '<div class="field"><span class="lbl">Para pagar en</span><div class="segs" id="pm-segs" role="radiogroup" aria-label="Para pagar en">' + offs.map(function (o) { return '<label class="seg"><input type="radio" name="pm" value="' + o + '"' + (o === off ? " checked" : "") + '><span data-off="' + o + '">' + esc(pmText(d.date, o)) + "</span></label>"; }).join("") + '</div><span class="note">Este mes = ya lo gastaste. Próximo mes = lo pagas después, por ejemplo con el resumen de la tarjeta.</span></div>' +
       ownerBlock + extBlock + '<p class="preview" id="f-preview" aria-live="polite"></p>' + '<div class="checks" style="margin-top:2px"><label><input type="checkbox" name="rec"' + (d.rec ? " checked" : "") + '> Se repite todos los meses</label></div><span class="note">Al cerrar el mes se trae solo al siguiente (alquiler, servicios, suscripciones, consultas…).</span>' +
-      '<details' + (t && (t.inst || t.note || t.card2) ? " open" : "") + '><summary>Más opciones: fecha, cuotas y observaciones</summary><div class="two">' +
-      '<div class="field"><label for="f-fecha">Fecha del gasto</label><input id="f-fecha" name="fecha" type="date" value="' + d.date + '"></div>' +
+      '<details' + (t && (t.inst || t.note || t.card2) ? " open" : "") + '><summary>Más opciones: cuotas y observaciones</summary><div class="two">' +
       '<div class="field"><label for="f-note">Observaciones (opcional)</label><input id="f-note" name="note" autocomplete="off" value="' + esc(d.note || "") + '"></div></div>' +
       '<div class="two" style="margin-top:12px"><div class="field"><label for="f-card2">Pagar una parte con otra tarjeta (opcional)</label>' + sel("f-card2", [["", "— Ninguna —"]].concat(enabledCards(d.card2).map(function (c) { return [c.id, c.name + (dos() ? " · " + ownerName(c) : "")]; })), d.card2 || "") + '</div><div class="field" id="part2-wrap" hidden><label for="f-part2">% que va a esa tarjeta</label><input id="f-part2" name="part2" inputmode="decimal" autocomplete="off" placeholder="Ej: 50" value="' + esc(d.card2 ? Math.round((d.part2 || 0) * 100) : "") + '"></div></div>' +
       '<span class="note">' + (dos() ? "Sirve cuando, por ejemplo, la mitad de un gasto la cubre la tarjeta de otra persona. Sigue contando en el presupuesto de a quien le corresponde el gasto." : "Sirve cuando repartes un gasto entre dos tarjetas.") + "</span>" +
@@ -1219,7 +1220,7 @@ html[data-fab="center"] .fab { right: auto; left: 50%; transform: translateX(-50
     } else {
       bottom = '<section class="card"><h2>Por tarjeta y medio de pago</h2><p class="sec-sub">Cuánto te llega en ' + esc(monthName(k)) + " por cada uno.</p>" + porMedioTabla(C, false) + "</section>";
     }
-    return welcome + '<div class="actions"><button class="btn primary" type="button" data-act="add-gasto">' + IPLUS + "Agregar gasto</button>" + '<button class="btn" type="button" data-vc="open">🎤 Dictar</button>' + xlsxBtn() + "</div>" + formCard() + statusP() + nextCard() + hero + '<div class="grid2">' + cats + trend + "</div>" + bottom;
+    return welcome + '<div class="actions"><button class="btn primary" type="button" data-act="add-gasto">' + IPLUS + "Agregar gasto</button>" + '<button class="btn" type="button" data-vc="open">🎤 Dictar</button>' + xlsxBtn() + "</div>" + formCard() + statusP() + nextCard() + projCard() + hero + '<div class="grid2">' + cats + trend + "</div>" + bottom;
   }
 
   /* ----- Gastos ----- */
@@ -2307,8 +2308,8 @@ html[data-fab="center"] .fab { right: auto; left: 50%; transform: translateX(-50
   ];
   var TUT = { sec: "todo" };
   var TSECS = [
-    { id: "inicio", n: "Inicio", go: "inicio", what: "Es la pantalla principal: te dice en una mirada cómo vas este mes.", b: ["Arriba ves cuánto has gastado este mes y cuánto te queda.", "Abajo ves en qué se te va la plata (supermercado, comida, servicios…) con gráficos fáciles.", "Con el botón \"Agregar gasto\" anotas algo que pagaste, sin salir de esta pantalla.", "Si algo está en rojo, es una señal de que te estás pasando."] },
-    { id: "gastos", n: "Gastos", go: "gastos", what: "Es la lista de todo lo que pagaste, como un cuaderno de cuentas.", b: ["Toca \"Agregar gasto\", escribe cuánto fue y en qué. La app elige la categoría sola (la puedes cambiar).", "\"Para pagar en\": elige \"Este mes\" si ya lo pagaste, o \"Próximo mes\" si lo vas a pagar después (por ejemplo, con el resumen de la tarjeta). Siempre sale marcado el mes siguiente; lo cambias si quieres.", "Para encontrar un gasto, escribe en el buscador (nombre, tarjeta, tipo, monto o fecha). Marca \"Buscar en todos los meses\" si no sabes de qué mes era.", "Puedes ordenar la lista por fecha, monto o tipo de gasto tocando el título de la columna.", "Para varios gastos a la vez, toca \"Seleccionar\", marca los que quieras y borra o cambia todos juntos.", "El lápiz corrige un gasto; la X lo borra y siempre puedes tocar \"Deshacer\".", "\"Cerrar mes\" pasa al mes siguiente y trae solo los gastos que se repiten (alquiler, servicios, suscripciones).", "\"Descargar Excel\" te baja lo que estás viendo en una planilla."] },
+    { id: "inicio", n: "Inicio", go: "inicio", what: "Es la pantalla principal: te dice en una mirada cómo vas este mes.", b: ["Arriba ves cuánto has gastado este mes y cuánto te queda.", "Abajo ves en qué se te va la plata (supermercado, comida, servicios…) con gráficos fáciles.", "Con el botón \"Agregar gasto\" anotas algo que pagaste, sin salir de esta pantalla.", "Si algo está en rojo, es una señal de que te estás pasando.", "La tarjeta \"¿Cuánto me queda en…?\" proyecta un mes futuro (por ejemplo febrero): suma tus ingresos, los gastos fijos (los marcados \"se repite todos los meses\") y las cuotas, y te dice cuánto te quedaría disponible, sin tener que cerrar el mes. Cambia el mes con el selector. No incluye el mercado ni compras futuras."] },
+    { id: "gastos", n: "Gastos", go: "gastos", what: "Es la lista de todo lo que pagaste, como un cuaderno de cuentas.", b: ["Toca \"Agregar gasto\", escribe cuánto fue y en qué. La app elige la categoría sola (la puedes cambiar).", "\"Para pagar en\": elige \"Este mes\" si ya lo pagaste, o \"Próximo mes\" si lo vas a pagar después (por ejemplo, con el resumen de la tarjeta). La \"Fecha del gasto\" es el dia que compraste (por ejemplo el viernes) y \"Para pagar en\" el mes en que lo pagas (por ejemplo enero): son dos datos distintos. Siempre sale marcado el mes siguiente que no hayas cerrado (si cerraste diciembre, sale enero). Tambien puedes elegir meses mas adelante, hasta 4: enero, febrero, marzo...", "Para encontrar un gasto, escribe en el buscador (nombre, tarjeta, tipo, monto o fecha). Marca \"Buscar en todos los meses\" si no sabes de qué mes era.", "Puedes ordenar la lista por fecha, monto o tipo de gasto tocando el título de la columna.", "Para varios gastos a la vez, toca \"Seleccionar\", marca los que quieras y borra o cambia todos juntos.", "El lápiz corrige un gasto; la X lo borra y siempre puedes tocar \"Deshacer\".", "\"Cerrar mes\" pasa al mes siguiente y trae solo los gastos que se repiten (alquiler, servicios, suscripciones).", "\"Descargar Excel\" te baja lo que estás viendo en una planilla."] },
     { id: "ztask", n: "Gastos desde ZTask", go: "gastos", what: "Cuando haces el mercado en ZTask, el gasto pasa solo a zwallet sin escribirlo de nuevo.", b: ["En ZTask, al terminar el mercado, toca el botón para enviar a zwallet. Se abre zwallet con una tarjeta \"Gastos de ZTask\".", "Ahí ves cada compra (nombre, fecha y monto). Desmarca la que no quieras cargar.", "Elige quién pagó, con qué tarjeta, la categoría (sale \"Mercado\" sola) y en qué mes se paga.", "Toca \"Agregar\" y queda como cualquier gasto, con su aviso. Con \"Descartar\" no se guarda nada.", "Si ya lo habías cargado antes, aparece \"ya cargado\" y no se repite."] },
     { id: "reparto", n: "Repartir un gasto", go: "gastos:add", what: "Para gastos donde cada uno paga una parte distinta (por ejemplo Swiss medical: uno paga más que el otro).", b: ["Al agregar o editar un gasto, en \"¿De quién es el gasto?\" elige \"Personalizado\".", "Escribe el porcentaje de uno (ej. 70) y el otro se completa solo (30). También ves cuánta plata es cada parte.", "Si prefieres, escribe el monto de uno (ej. 100.000 de 334.000) y la app calcula el porcentaje y el resto del otro.", "El porcentaje queda guardado: si el monto cambia el mes que viene, el reparto se mantiene.", "Los totales y el Sheet usan ese reparto. En la tabla ves, por ejemplo, \"Ambos 70/30\".", "Para volver a mitad y mitad, elige \"Ambos\" y guarda."] },
     { id: "otra", n: "Gasto con otra persona", go: "gastos:add", what: "Para cuando alguien de afuera (por ejemplo Debora) pone una parte de un gasto que pagaste con tu tarjeta.", b: ["Carga el gasto completo, tal como lo cobró la tarjeta (ej. $85.000).", "Más abajo, en \"¿Otra persona pone una parte?\", escribe el nombre y cuánto le toca (ej. Debora, $28.333,33).", "La app cuenta solo lo tuyo y lo de tu pareja ($56.666,67) en los totales. La tarjeta sigue mostrando los $85.000.", "En Gastos aparece \"Por cobrar\" con lo que te deben. Cuando te paguen, toca \"Ya me pagó\".", "No es obligatorio: si nadie más pone plata, deja esos dos campos vacíos."] },
@@ -2361,8 +2362,11 @@ html[data-fab="center"] .fab { right: auto; left: 50%; transform: translateX(-50
   }
 
   /* Versión de la app y puntos de restauración */
-  var APP_VERSION = "v45";
+  var APP_VERSION = "v48";
   var CHANGELOG = [
+    ["v48", "Inicio: nueva tarjeta \"Cuanto me queda en (mes)\": proyecta ingresos, gastos fijos y cuotas de un mes futuro (ej. febrero) sin cerrar el mes actual."],
+    ["v47", "Agregar gasto: la Fecha del gasto (cuando lo compraste) ahora se ve siempre, arriba de Para pagar en; ya no esta escondida en Mas opciones."],
+    ["v46", "Para pagar en: ahora puedes elegir enero y meses siguientes (hasta 4 adelante); si cerraste un mes, el siguiente abierto queda por defecto."],
     ["v45", "Copiar para el Sheet."],
     ["v44", "Reparto personalizado."],
     ["v43", "Parte de otra persona."],
@@ -2471,6 +2475,48 @@ html[data-fab="center"] .fab { right: auto; left: 50%; transform: translateX(-50
     var T = totals(nk);
     return '<section class="card accent"><div class="sec-head"><div><h2>Próximo mes a pagar: ' + esc(monthName(nk)) + '</h2><p class="sec-sub">' + T.list.length + " movimientos, " + (T.cuotas ? fmt(T.cuotas) + " en cuotas, " : "") + 'total <b class="num">' + fmt(T.total) + '</b>.</p></div><div class="actions"><button class="btn small" type="button" data-act="ymonth:' + nk + '">Ver ' + esc(monthName(nk)) + "</button></div></div>" + nextDetail(nk) + "</section>";
   }
+  /* ---------- Proyección: cómo quedaría un mes futuro sin cerrar el actual ---------- */
+  var PJ = { k: "" };
+  function projData(k) {
+    var T = totals(k), b = shiftKey(k, -1), n = 0, base = "";
+    function hasRec(m) { return state.tx.some(function (t) { return !(t.inst && t.inst.n > 1) && t.pm === m && t.rec; }); }
+    while (n < 36 && b >= shiftKey(FIRST_KEY, -12)) { if (hasRec(b)) { base = b; break; } b = shiftKey(b, -1); n++; }
+    var inK = state.tx.filter(function (t) { return !(t.inst && t.inst.n > 1) && t.pm === k; });
+    var proj = [];
+    if (base) state.tx.forEach(function (t) {
+      if ((t.inst && t.inst.n > 1) || t.pm !== base || !t.rec) return;
+      if (inK.some(function (x) { return x.desc === t.desc && x.card === t.card && x.cat === t.cat; })) return;
+      proj.push({ t: t, amt: netOf({ t: t, amt: t.amt, label: "" }) });
+    });
+    var realRec = 0, other = 0;
+    T.list.forEach(function (c) { if (c.label) return; var a = netOf(c); if (c.t.rec) realRec += a; else other += a; });
+    var projSum = proj.reduce(function (s, p) { return s + p.amt; }, 0);
+    var inc = incomeTotal(k), incBase = "", incEst = false;
+    if (!incomeList(k).length) {
+      var m = shiftKey(k, -1), q = 0;
+      while (q < 36 && !incomeList(m).length) { m = shiftKey(m, -1); q++; }
+      if (incomeList(m).length) { inc = incomeTotal(m); incBase = m; incEst = true; }
+    }
+    var fixed = realRec + projSum, total = fixed + T.cuotas + other;
+    return { k: k, base: base, proj: proj, projSum: projSum, realRec: realRec, fixed: fixed, cuotas: T.cuotas, other: other, inc: inc, incEst: incEst, incBase: incBase, total: total, avail: inc - total };
+  }
+  function projCard() {
+    var first = shiftKey(CUR_KEY, 1), opts = [];
+    for (var i = 1; i <= 8; i++) opts.push(shiftKey(CUR_KEY, i));
+    var k = PJ.k && opts.indexOf(PJ.k) >= 0 ? PJ.k : (opts.indexOf(shiftKey(ui.monthKey, 1)) >= 0 ? shiftKey(ui.monthKey, 1) : first);
+    var D = projData(k), cls = D.avail >= 0 ? "pos" : "neg";
+    var list = D.proj.length ? '<details style="margin-top:10px"><summary>Gastos fijos que se sumarían (' + D.proj.length + ")</summary><ul class=\"list\">" + D.proj.map(function (p) { return '<li class="snaprow" style="grid-template-columns:1fr auto"><span>' + esc(p.t.desc) + '</span><b class="num">' + fmt(p.amt) + "</b></li>"; }).join("") + "</ul></details>" : "";
+    return '<section class="card"><div class="sec-head"><div><h2>¿Cuánto me queda en ' + esc(monthName(k)) + "?</h2><p class=\"sec-sub\">Proyección sin cerrar el mes: suma tus gastos fijos, cuotas e ingresos como si ya hubieras cerrado.</p></div>" +
+      '<div class="actions"><label class="muted" for="pj-sel" style="margin-right:6px">Ver mes</label><select id="pj-sel" data-pjsel="1">' + opts.map(function (o) { return '<option value="' + o + '"' + (o === k ? " selected" : "") + ">" + esc(monthLabel(o)) + "</option>"; }).join("") + "</select></div></div>" +
+      '<dl class="stats"><div><dt>Ingresos' + (D.incEst ? " (estimado según " + esc(monthName(D.incBase)) + ")" : "") + '</dt><dd class="num">' + fmt(D.inc) + "</dd></div>" +
+      '<div><dt>Gastos fijos' + (D.base ? " (según " + esc(monthName(D.base)) + ")" : "") + '</dt><dd class="num">' + fmt(D.fixed) + "</dd></div>" +
+      '<div><dt>Cuotas</dt><dd class="num">' + fmt(D.cuotas) + "</dd></div>" +
+      (D.other ? '<div><dt>Otros gastos ya cargados</dt><dd class="num">' + fmt(D.other) + "</dd></div>" : "") +
+      '<div><dt>Total comprometido</dt><dd class="num">' + fmt(D.total) + "</dd></div>" +
+      '<div><dt>Te quedaría disponible</dt><dd class="num ' + cls + '">' + fmt(D.avail) + "</dd></div></dl>" + list +
+      '<p class="note" style="margin-top:8px">No incluye el mercado ni compras que todavía no hiciste. Los montos de los fijos son los del último mes; si cambian, ajústalos cuando cierres.</p></section>';
+  }
+  document.addEventListener("change", function (e) { var t = e.target; if (t && t.hasAttribute && t.hasAttribute("data-pjsel")) { PJ.k = t.value; render(); } });
   function extrasCard() { return ""; }
 
   var TAB_ICONS = {
@@ -2778,7 +2824,7 @@ html[data-fab="center"] .fab { right: auto; left: 50%; transform: translateX(-50
       $("part2-wrap").hidden = !$("f-card2").value;
       $("rate-wrap").hidden = !isCredit || $("f-free").checked || +$("f-n").value <= 1;
       var date = $("f-fecha").value;
-      if (!ui.pmTouched && !(ui.edit && ui.edit.kind === "gasto")) { var r = document.querySelector('input[name="pm"][value="' + (dateOk(date) ? mDiff(date.slice(0, 7), shiftKey(CUR_KEY, 1)) : 1) + '"]'); if (r) r.checked = true; }
+      if (!ui.pmTouched && !(ui.edit && ui.edit.kind === "gasto")) { var r = document.querySelector('input[name="pm"][value="' + (dateOk(date) ? mDiff(date.slice(0, 7), pmDefault()) : 1) + '"]'); if (r) r.checked = true; }
       if (dateOk(date)) document.querySelectorAll("#pm-segs span[data-off]").forEach(function (sp) { sp.textContent = pmText(date, +sp.getAttribute("data-off")); });
       var L = $("f-monto-l"), cur = document.querySelector('input[name="cur"]:checked');
       if (L && cur) L.textContent = cur.value === "usd" ? "Monto en dólares (USD)" : "Monto";
