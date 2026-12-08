@@ -1027,7 +1027,7 @@ html[data-fab="center"] .fab { right: auto; left: 50%; transform: translateX(-50
     return '<form class="qform" data-form="cierre" novalidate><h2>Cerrar ' + esc(lab) + " y abrir " + esc(nl) + '</h2><p class="muted">Se crea ' + esc(nl) + " y se traen los gastos que se repiten cada mes. Después puedes ajustar los montos que cambien (alquiler, servicios, etc.). Lo que ya existe en " + esc(nl) + " no se duplica.</p>" +
       '<span class="clbl">Gastos que se repiten cada mes</span><div class="clist">' + checks + "</div>" +
       '<div class="tip info"><p>' + esc(cu) + "</p></div>" +
-      '<div class="clist" style="margin-top:14px"><label class="crow"><input type="checkbox" name="ci"' + (D.incN ? "" : " disabled") + '><span><b>Traer también los ingresos</b><small class="muted">' + D.incN + (D.incN === 1 ? " ingreso" : " ingresos") + " de " + esc(lab) + "</small></span></label>" +
+      '<div class="clist" style="margin-top:14px"><label class="crow"><input type="checkbox" name="ci"' + (D.incN ? " checked" : " disabled") + '><span><b>Traer también los ingresos</b><small class="muted">' + D.incN + (D.incN === 1 ? " ingreso" : " ingresos") + " de " + esc(lab) + "</small></span></label>" +
       '<label class="crow"><input type="checkbox" name="cm" checked><span><b>Marcar ' + esc(lab) + ' como cerrado</b><small class="muted">Queda con la etiqueta Cerrado; puedes reabrirlo.</small></span></label></div>' +
       '<div class="full"><button class="btn primary" type="submit">Cerrar y abrir ' + esc(nl) + '</button><button class="btn" type="button" data-act="cancel">Cancelar</button><span class="form-error" id="form-error" role="alert"></span></div></form>';
   }
@@ -1049,6 +1049,8 @@ html[data-fab="center"] .fab { right: auto; left: 50%; transform: translateX(-50
     });
     state.tx = state.tx.filter(function (x) { return !(x.pre && x.pm === next && cats.indexOf(x.cat) < 0); });
     state.tx.forEach(function (x) { if (x.pre && x.pm === next) delete x.pre; });
+    if (!withInc) state.inc = state.inc.filter(function (x) { return !(x.pre && String(x.date).slice(0, 7) === next); });
+    state.inc.forEach(function (x) { if (x.pre && String(x.date).slice(0, 7) === next) delete x.pre; });
     state.cards.forEach(function (cd) { var pk = key + "|" + cd.id, nk = next + "|" + cd.id; if (state.cardPaid[pk] && !state.cardPaid[nk]) state.cardPaid[nk] = state.cardPaid[pk]; });
     if (withInc) {
       incomeList(key).forEach(function (i) {
@@ -1721,7 +1723,7 @@ html[data-fab="center"] .fab { right: auto; left: 50%; transform: translateX(-50
   function viewIngresos() {
     var k = ui.monthKey, L = incomeList(k).sort(function (a, b) { return a.date < b.date ? 1 : -1; }), tot = incomeTotal(k), by = incomeBy(k);
     var ed = ui.edit && ui.edit.kind === "ingreso" ? state.inc.filter(function (x) { return x.id === ui.edit.id; })[0] : null;
-    var d = ed || { amt: "", source: "", person: state.people[0].id, date: defaultDate(k) };
+    var d = ed || { amt: "", source: "", person: state.people[0].id, date: k > CUR_KEY ? k + "-01" : defaultDate(k) };
     var form = ui.form !== "ingreso" ? "" :
       '<form class="form" data-form="ingreso" novalidate><h3 class="full">' + (ed ? "Editar ingreso" : "Agregar ingreso") + '</h3><div class="field"><label for="i-monto">Monto</label><input id="i-monto" name="monto" data-money="1" inputmode="decimal" autocomplete="off" placeholder="1.200.000" value="' + esc(numFmt(d.amt)) + '"></div>' +
       '<div class="field"><label for="i-fuente">Fuente</label><input id="i-fuente" name="fuente" autocomplete="off" placeholder="Ej: Sueldo, extra, alquiler" value="' + esc(d.source) + '"></div>' +
@@ -2534,7 +2536,7 @@ html[data-fab="center"] .fab { right: auto; left: 50%; transform: translateX(-50
   ];
   var TUT = { sec: "todo" };
   var TSECS = [
-    { id: "inicio", n: "Inicio", go: "inicio", what: "Es la pantalla principal: te dice en una mirada cómo vas este mes.", b: ["Arriba ves cuánto has gastado este mes y cuánto te queda.", "Abajo ves en qué se te va la plata (supermercado, comida, servicios…) con gráficos fáciles.", "Con el botón \"Agregar gasto\" anotas algo que pagaste, sin salir de esta pantalla.", "Si algo está en rojo, es una señal de que te estás pasando.", "Al abrir, la app te muestra el primer mes sin cerrar (por ejemplo enero) y el mes siguiente (febrero) ya queda preparado con tus gastos fijos y cuotas; si cambias un fijo en enero, se actualiza en febrero. Cuando cierras enero pasas a febrero y se prepara marzo. Dentro de esa tarjeta, el botón \"Ver (mes) por persona\" abre el mes con las mismas tablas (Dividir, Inicio, Gastos) como si ya hubieras cerrado el anterior; es solo una vista, sin guardar. La tarjeta \"¿Cuánto me queda en…?\" proyecta un mes futuro (por ejemplo febrero): suma tus ingresos, los gastos fijos (los marcados \"se repite todos los meses\") y las cuotas, y te dice cuánto te quedaría disponible, sin tener que cerrar el mes. Cambia el mes con el selector. No incluye el mercado ni compras futuras."] },
+    { id: "inicio", n: "Inicio", go: "inicio", what: "Es la pantalla principal: te dice en una mirada cómo vas este mes.", b: ["Arriba ves cuánto has gastado este mes y cuánto te queda.", "Abajo ves en qué se te va la plata (supermercado, comida, servicios…) con gráficos fáciles.", "Con el botón \"Agregar gasto\" anotas algo que pagaste, sin salir de esta pantalla.", "Si algo está en rojo, es una señal de que te estás pasando.", "Al abrir, la app te muestra el primer mes sin cerrar (por ejemplo enero) y el mes siguiente (febrero) ya queda preparado con tus gastos fijos y cuotas; si cambias un fijo o un ingreso en enero, se actualiza en febrero. Cuando cierras enero pasas a febrero y se prepara marzo. Dentro de esa tarjeta, el botón \"Ver (mes) por persona\" abre el mes con las mismas tablas (Dividir, Inicio, Gastos) como si ya hubieras cerrado el anterior; es solo una vista, sin guardar. La tarjeta \"¿Cuánto me queda en…?\" proyecta un mes futuro (por ejemplo febrero): suma tus ingresos, los gastos fijos (los marcados \"se repite todos los meses\") y las cuotas, y te dice cuánto te quedaría disponible, sin tener que cerrar el mes. Cambia el mes con el selector. No incluye el mercado ni compras futuras."] },
     { id: "gastos", n: "Gastos", go: "gastos", what: "Es la lista de todo lo que pagaste, como un cuaderno de cuentas.", b: ["Toca \"Agregar gasto\", escribe cuánto fue y en qué. La app elige la categoría sola (la puedes cambiar).", "\"Para pagar en\": elige \"Este mes\" si ya lo pagaste, o \"Próximo mes\" si lo vas a pagar después (por ejemplo, con el resumen de la tarjeta). La \"Fecha del gasto\" es el dia que compraste (por ejemplo el viernes) y \"Para pagar en\" el mes en que lo pagas (por ejemplo enero): son dos datos distintos. Siempre sale marcado el mes siguiente que no hayas cerrado (si cerraste diciembre, sale enero). Tambien puedes elegir meses mas adelante, hasta 4: enero, febrero, marzo...", "Para encontrar un gasto, escribe en el buscador (nombre, tarjeta, tipo, monto o fecha). Marca \"Buscar en todos los meses\" si no sabes de qué mes era.", "Puedes ordenar la lista por fecha, monto o tipo de gasto tocando el título de la columna.", "Para varios gastos a la vez, toca \"Seleccionar\", marca los que quieras y borra o cambia todos juntos.", "El lápiz corrige un gasto; la X lo borra y siempre puedes tocar \"Deshacer\".", "\"Cerrar mes\" pasa al mes siguiente y trae solo los gastos que se repiten (alquiler, servicios, suscripciones).", "\"Descargar Excel\" te baja lo que estás viendo en una planilla."] },
     { id: "ztask", n: "Gastos desde ZTask", go: "gastos", what: "Cuando haces el mercado en ZTask, el gasto pasa solo a zwallet sin escribirlo de nuevo.", b: ["En ZTask, al terminar el mercado, toca el botón para enviar a zwallet. Se abre zwallet con una tarjeta \"Gastos de ZTask\".", "Ahí ves cada compra (nombre, fecha y monto). Desmarca la que no quieras cargar.", "Elige quién pagó, con qué tarjeta, la categoría (sale \"Mercado\" sola) y en qué mes se paga.", "Toca \"Agregar\" y queda como cualquier gasto, con su aviso. Con \"Descartar\" no se guarda nada.", "Si ya lo habías cargado antes, aparece \"ya cargado\" y no se repite."] },
     { id: "reparto", n: "Repartir un gasto", go: "gastos:add", what: "Para gastos donde cada uno paga una parte distinta (por ejemplo Swiss medical: uno paga más que el otro).", b: ["Al agregar o editar un gasto, en \"¿De quién es el gasto?\" elige \"Personalizado\".", "Escribe el porcentaje de uno (ej. 70) y el otro se completa solo (30). También ves cuánta plata es cada parte.", "Si prefieres, escribe el monto de uno (ej. 100.000 de 334.000) y la app calcula el porcentaje y el resto del otro.", "El porcentaje queda guardado: si el monto cambia el mes que viene, el reparto se mantiene.", "Los totales y el Sheet usan ese reparto. En la tabla ves, por ejemplo, \"Ambos 70/30\".", "Para volver a mitad y mitad, elige \"Ambos\" y guarda."] },
@@ -2588,9 +2590,10 @@ html[data-fab="center"] .fab { right: auto; left: 50%; transform: translateX(-50
   }
 
   /* Versión de la app y puntos de restauración */
-  var APP_VERSION = "v51";
+  var APP_VERSION = "v52";
   (function () { var el = document.getElementById("appver"); if (el) el.textContent = "" + APP_VERSION; })();
   var CHANGELOG = [
+    ["v52", "Los ingresos del mes activo tambien se copian al mes adelantado y se actualizan igual que los gastos fijos. Al agregar un ingreso estando en un mes futuro, la fecha propuesta es el dia 1 de ese mes."],
     ["v51", "Mes activo y mes adelantado: la app abre en el primer mes sin cerrar (enero hasta que lo cierres, despues febrero, sin importar la fecha). El mes siguiente ya viene preparado con los gastos fijos (copia real que sigue a los cambios del mes activo) y las cuotas. Al cerrar no se duplica nada."],
     ["v50", "Proyeccion por persona: desde la tarjeta Cuanto me queda, boton Ver (mes) por persona abre ese mes con gastos fijos, cuotas e ingresos como si ya hubieras cerrado el anterior (Dividir, Inicio, Gastos), sin guardar nada."],
     ["v49", "Corregido: la etiqueta de version de arriba decia v45 fija; ahora muestra la version real."],
@@ -3312,7 +3315,7 @@ html[data-fab="center"] .fab { right: auto; left: 50%; transform: translateX(-50
     }
     if (el.hasAttribute("data-delinc")) {
       var iid = el.getAttribute("data-delinc"), ii = state.inc.findIndex(function (t) { return t.id === iid; });
-      if (ii >= 0) { var rc = state.inc.splice(ii, 1)[0]; ui.form = ""; ui.edit = null; say("Ingreso eliminado: " + rc.source + ".", "ok", { kind: "inc", rec: rc, idx: ii }); }
+      if (ii >= 0) { var rc = state.inc.splice(ii, 1)[0]; preTomb([rc]); ui.form = ""; ui.edit = null; say("Ingreso eliminado: " + rc.source + ".", "ok", { kind: "inc", rec: rc, idx: ii }); }
       render(); return;
     }
     if (el.hasAttribute("data-delperson")) {
@@ -3486,8 +3489,8 @@ html[data-fab="center"] .fab { right: auto; left: 50%; transform: translateX(-50
       if (!ensureMonth(idt.slice(0, 7))) return formErr("Ese mes queda fuera del rango permitido.", "i-fecha");
       var irec = { date: idt, source: src, person: $("i-persona") ? $("i-persona").value : state.people[0].id, amt: ia };
       var ied = ui.edit && ui.edit.kind === "ingreso" ? state.inc.filter(function (x) { return x.id === ui.edit.id; })[0] : null;
-      if (ied) { Object.keys(irec).forEach(function (kk) { ied[kk] = irec[kk]; }); } else { irec.id = nid("i"); state.inc.push(irec); }
-      ui.monthKey = idt.slice(0, 7);
+      if (ied) { Object.keys(irec).forEach(function (kk) { ied[kk] = irec[kk]; }); delete ied.pre; } else { irec.id = nid("i"); state.inc.push(irec); }
+      ui.monthTouched = true; ui.monthKey = idt.slice(0, 7);
       ui.form = ""; ui.edit = null; say((ied ? "Ingreso actualizado: " : "Ingreso agregado: ") + src + ", " + fmt(ia) + ".", "ok"); render(); return;
     }
     if (name === "evento") {
@@ -3808,9 +3811,21 @@ html[data-fab="center"] .fab { right: auto; left: 50%; transform: translateX(-50
     });
     var gone = inN.filter(function (x) { return x.pre && !live[x.pre]; });
     if (gone.length) state.tx = state.tx.filter(function (t) { return gone.indexOf(t) < 0; });
+    var incN = state.inc.filter(function (x) { return String(x.date).slice(0, 7) === N; }), liveI = {};
+    state.inc.filter(function (x) { return String(x.date).slice(0, 7) === A; }).forEach(function (s) {
+      if ((s.nopre || []).indexOf(N) >= 0) return;
+      liveI[s.id] = true;
+      var c = incN.filter(function (x) { return x.pre === s.id; })[0];
+      if (!c && incN.some(function (x) { return x.source === s.source && x.person === s.person; })) return;
+      var w = { id: "pre_" + s.id + "_" + N, date: N + "-" + pad(Math.min(+String(s.date).slice(8) || 1, daysIn(N))), source: s.source, person: s.person, amt: s.amt, pre: s.id };
+      if (!c) { state.inc.push(w); return; }
+      if (JSON.stringify(c) !== JSON.stringify(w)) { Object.keys(c).forEach(function (kk) { delete c[kk]; }); Object.keys(w).forEach(function (kk) { c[kk] = w[kk]; }); }
+    });
+    var goneI = incN.filter(function (x) { return x.pre && !liveI[x.pre]; });
+    if (goneI.length) state.inc = state.inc.filter(function (t) { return goneI.indexOf(t) < 0; });
   }
   function preTomb(list) {
-    list.forEach(function (r) { if (!r || !r.pre) return; var s = state.tx.filter(function (x) { return x.id === r.pre; })[0]; if (s) { s.nopre = (s.nopre || []).concat([r.pm]); } });
+    list.forEach(function (r) { if (!r || !r.pre) return; var k = r.pm || String(r.date).slice(0, 7), s = state.tx.filter(function (x) { return x.id === r.pre; })[0] || state.inc.filter(function (x) { return x.id === r.pre; })[0]; if (s) { s.nopre = (s.nopre || []).concat([k]); } });
   }
   var _render = render;
   render = function () {
