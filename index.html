@@ -1040,12 +1040,15 @@ html[data-fab="center"] .fab { right: auto; left: 50%; transform: translateX(-50
     var existing = state.tx.filter(function (x) { return x.pm === next && !(x.inst && x.inst.n > 1); });
     state.tx.slice().forEach(function (t) {
       if ((t.inst && t.inst.n > 1) || t.pm !== key || !t.rec || cats.indexOf(t.cat) < 0) return;
+      if (existing.some(function (x) { return x.pre === t.id; })) { skipped++; return; }
       var dup = existing.some(function (x) { return x.desc === t.desc && x.card === t.card && x.cat === t.cat && Math.abs(x.amt - t.amt) < 0.005; });
       if (dup) { skipped++; return; }
       var dk = shiftKey(String(t.date || key + "-01").slice(0, 7), 1), day = Math.min(+String(t.date || "").slice(8) || 1, daysIn(dk));
       var c = JSON.parse(JSON.stringify(t)); c.id = nid("t"); c.pm = next; c.date = dk + "-" + pad(day); c.seq = now + added;
       state.tx.push(c); added++;
     });
+    state.tx = state.tx.filter(function (x) { return !(x.pre && x.pm === next && cats.indexOf(x.cat) < 0); });
+    state.tx.forEach(function (x) { if (x.pre && x.pm === next) delete x.pre; });
     state.cards.forEach(function (cd) { var pk = key + "|" + cd.id, nk = next + "|" + cd.id; if (state.cardPaid[pk] && !state.cardPaid[nk]) state.cardPaid[nk] = state.cardPaid[pk]; });
     if (withInc) {
       incomeList(key).forEach(function (i) {
@@ -1055,7 +1058,7 @@ html[data-fab="center"] .fab { right: auto; left: 50%; transform: translateX(-50
     }
     if (mark) state.closed[key] = true;
     ui.proj = "";
-    ui.monthKey = next; ui.form = ""; ui.edit = null;
+    ui.monthTouched = false; ui.monthKey = next; ui.form = ""; ui.edit = null;
     say("Listo: " + monthLabel(key) + (mark ? " cerrado" : "") + " y " + monthLabel(next) + " abierto. Se trajeron " + added + (added === 1 ? " gasto" : " gastos") + (incAdded ? " y " + incAdded + (incAdded === 1 ? " ingreso" : " ingresos") : "") + (skipped ? " (" + skipped + " ya estaban)" : "") + "; las cuotas siguen solas.", "ok");
     render(); window.scrollTo(0, 0);
   }
@@ -2531,7 +2534,7 @@ html[data-fab="center"] .fab { right: auto; left: 50%; transform: translateX(-50
   ];
   var TUT = { sec: "todo" };
   var TSECS = [
-    { id: "inicio", n: "Inicio", go: "inicio", what: "Es la pantalla principal: te dice en una mirada cómo vas este mes.", b: ["Arriba ves cuánto has gastado este mes y cuánto te queda.", "Abajo ves en qué se te va la plata (supermercado, comida, servicios…) con gráficos fáciles.", "Con el botón \"Agregar gasto\" anotas algo que pagaste, sin salir de esta pantalla.", "Si algo está en rojo, es una señal de que te estás pasando.", "Dentro de esa tarjeta, el botón \"Ver (mes) por persona\" abre el mes con las mismas tablas (Dividir, Inicio, Gastos) como si ya hubieras cerrado el anterior; es solo una vista, sin guardar. La tarjeta \"¿Cuánto me queda en…?\" proyecta un mes futuro (por ejemplo febrero): suma tus ingresos, los gastos fijos (los marcados \"se repite todos los meses\") y las cuotas, y te dice cuánto te quedaría disponible, sin tener que cerrar el mes. Cambia el mes con el selector. No incluye el mercado ni compras futuras."] },
+    { id: "inicio", n: "Inicio", go: "inicio", what: "Es la pantalla principal: te dice en una mirada cómo vas este mes.", b: ["Arriba ves cuánto has gastado este mes y cuánto te queda.", "Abajo ves en qué se te va la plata (supermercado, comida, servicios…) con gráficos fáciles.", "Con el botón \"Agregar gasto\" anotas algo que pagaste, sin salir de esta pantalla.", "Si algo está en rojo, es una señal de que te estás pasando.", "Al abrir, la app te muestra el primer mes sin cerrar (por ejemplo enero) y el mes siguiente (febrero) ya queda preparado con tus gastos fijos y cuotas; si cambias un fijo en enero, se actualiza en febrero. Cuando cierras enero pasas a febrero y se prepara marzo. Dentro de esa tarjeta, el botón \"Ver (mes) por persona\" abre el mes con las mismas tablas (Dividir, Inicio, Gastos) como si ya hubieras cerrado el anterior; es solo una vista, sin guardar. La tarjeta \"¿Cuánto me queda en…?\" proyecta un mes futuro (por ejemplo febrero): suma tus ingresos, los gastos fijos (los marcados \"se repite todos los meses\") y las cuotas, y te dice cuánto te quedaría disponible, sin tener que cerrar el mes. Cambia el mes con el selector. No incluye el mercado ni compras futuras."] },
     { id: "gastos", n: "Gastos", go: "gastos", what: "Es la lista de todo lo que pagaste, como un cuaderno de cuentas.", b: ["Toca \"Agregar gasto\", escribe cuánto fue y en qué. La app elige la categoría sola (la puedes cambiar).", "\"Para pagar en\": elige \"Este mes\" si ya lo pagaste, o \"Próximo mes\" si lo vas a pagar después (por ejemplo, con el resumen de la tarjeta). La \"Fecha del gasto\" es el dia que compraste (por ejemplo el viernes) y \"Para pagar en\" el mes en que lo pagas (por ejemplo enero): son dos datos distintos. Siempre sale marcado el mes siguiente que no hayas cerrado (si cerraste diciembre, sale enero). Tambien puedes elegir meses mas adelante, hasta 4: enero, febrero, marzo...", "Para encontrar un gasto, escribe en el buscador (nombre, tarjeta, tipo, monto o fecha). Marca \"Buscar en todos los meses\" si no sabes de qué mes era.", "Puedes ordenar la lista por fecha, monto o tipo de gasto tocando el título de la columna.", "Para varios gastos a la vez, toca \"Seleccionar\", marca los que quieras y borra o cambia todos juntos.", "El lápiz corrige un gasto; la X lo borra y siempre puedes tocar \"Deshacer\".", "\"Cerrar mes\" pasa al mes siguiente y trae solo los gastos que se repiten (alquiler, servicios, suscripciones).", "\"Descargar Excel\" te baja lo que estás viendo en una planilla."] },
     { id: "ztask", n: "Gastos desde ZTask", go: "gastos", what: "Cuando haces el mercado en ZTask, el gasto pasa solo a zwallet sin escribirlo de nuevo.", b: ["En ZTask, al terminar el mercado, toca el botón para enviar a zwallet. Se abre zwallet con una tarjeta \"Gastos de ZTask\".", "Ahí ves cada compra (nombre, fecha y monto). Desmarca la que no quieras cargar.", "Elige quién pagó, con qué tarjeta, la categoría (sale \"Mercado\" sola) y en qué mes se paga.", "Toca \"Agregar\" y queda como cualquier gasto, con su aviso. Con \"Descartar\" no se guarda nada.", "Si ya lo habías cargado antes, aparece \"ya cargado\" y no se repite."] },
     { id: "reparto", n: "Repartir un gasto", go: "gastos:add", what: "Para gastos donde cada uno paga una parte distinta (por ejemplo Swiss medical: uno paga más que el otro).", b: ["Al agregar o editar un gasto, en \"¿De quién es el gasto?\" elige \"Personalizado\".", "Escribe el porcentaje de uno (ej. 70) y el otro se completa solo (30). También ves cuánta plata es cada parte.", "Si prefieres, escribe el monto de uno (ej. 100.000 de 334.000) y la app calcula el porcentaje y el resto del otro.", "El porcentaje queda guardado: si el monto cambia el mes que viene, el reparto se mantiene.", "Los totales y el Sheet usan ese reparto. En la tabla ves, por ejemplo, \"Ambos 70/30\".", "Para volver a mitad y mitad, elige \"Ambos\" y guarda."] },
@@ -2585,9 +2588,10 @@ html[data-fab="center"] .fab { right: auto; left: 50%; transform: translateX(-50
   }
 
   /* Versión de la app y puntos de restauración */
-  var APP_VERSION = "v50";
+  var APP_VERSION = "v51";
   (function () { var el = document.getElementById("appver"); if (el) el.textContent = "" + APP_VERSION; })();
   var CHANGELOG = [
+    ["v51", "Mes activo y mes adelantado: la app abre en el primer mes sin cerrar (enero hasta que lo cierres, despues febrero, sin importar la fecha). El mes siguiente ya viene preparado con los gastos fijos (copia real que sigue a los cambios del mes activo) y las cuotas. Al cerrar no se duplica nada."],
     ["v50", "Proyeccion por persona: desde la tarjeta Cuanto me queda, boton Ver (mes) por persona abre ese mes con gastos fijos, cuotas e ingresos como si ya hubieras cerrado el anterior (Dividir, Inicio, Gastos), sin guardar nada."],
     ["v49", "Corregido: la etiqueta de version de arriba decia v45 fija; ahora muestra la version real."],
     ["v48", "Inicio: nueva tarjeta \"Cuanto me queda en (mes)\": proyecta ingresos, gastos fijos y cuotas de un mes futuro (ej. febrero) sin cerrar el mes actual."],
@@ -2692,10 +2696,10 @@ html[data-fab="center"] .fab { right: auto; left: 50%; transform: translateX(-50
       L.map(function (t, i) { return '<li class="snaprow" style="grid-template-columns:1fr auto;align-items:center"><b>' + esc(t[1]) + '</b><span class="actions" style="flex-wrap:nowrap"><button class="btn small" type="button" data-act="ord:up:' + t[0] + '"' + (i === 0 ? " disabled" : "") + ' aria-label="Subir ' + esc(t[1]) + '">←</button><button class="btn small" type="button" data-act="ord:dn:' + t[0] + '"' + (i === L.length - 1 ? " disabled" : "") + ' aria-label="Bajar ' + esc(t[1]) + '">→</button></span></li>'; }).join("") + '</ul><div class="actions" style="margin-top:12px"><button class="btn" type="button" data-act="ord:reset"' + (same ? " disabled" : "") + '>Orden por defecto</button></div><p class="note" style="margin-top:8px">Por defecto: Inicio, Resumen del año, Gastos, Cuotas…</p></section>';
   }
   function nextCard() {
-    var nk = shiftKey(CUR_KEY, 1);
-    if (ui.monthKey === nk) return '<section class="card"><div class="sec-head"><div><h2>Estás viendo ' + esc(monthName(nk)) + '</h2><p class="sec-sub">Es el próximo mes a pagar.</p></div><div class="actions"><button class="btn small" type="button" data-act="ymonth:' + CUR_KEY + '">Volver a ' + esc(monthName(CUR_KEY)) + "</button></div></div></section>";
+    var base = activeKey(), nk = shiftKey(base, 1);
+    if (ui.monthKey === nk) return '<section class="card"><div class="sec-head"><div><h2>Estás viendo ' + esc(monthName(nk)) + '</h2><p class="sec-sub">Ya viene con tus gastos fijos y cuotas. El mes principal sigue siendo ' + esc(monthName(base)) + ' hasta que lo cierres.</p></div><div class="actions"><button class="btn small" type="button" data-act="ymonth:' + base + '">Volver a ' + esc(monthName(base)) + "</button></div></div></section>";
     var T = totals(nk);
-    return '<section class="card accent"><div class="sec-head"><div><h2>Próximo mes a pagar: ' + esc(monthName(nk)) + '</h2><p class="sec-sub">' + T.list.length + " movimientos, " + (T.cuotas ? fmt(T.cuotas) + " en cuotas, " : "") + 'total <b class="num">' + fmt(T.total) + '</b>.</p></div><div class="actions"><button class="btn small" type="button" data-act="ymonth:' + nk + '">Ver ' + esc(monthName(nk)) + "</button></div></div>" + nextDetail(nk) + "</section>";
+    return '<section class="card accent"><div class="sec-head"><div><h2>Ya preparado: ' + esc(monthName(nk)) + '</h2><p class="sec-sub">' + T.list.length + " movimientos, " + (T.cuotas ? fmt(T.cuotas) + " en cuotas, " : "") + 'total <b class="num">' + fmt(T.total) + '</b>.</p></div><div class="actions"><button class="btn small" type="button" data-act="ymonth:' + nk + '">Ver ' + esc(monthName(nk)) + "</button></div></div>" + nextDetail(nk) + "</section>";
   }
   /* ---------- Proyección: cómo quedaría un mes futuro sin cerrar el actual ---------- */
   var PJ = { k: "" };
@@ -3242,7 +3246,7 @@ html[data-fab="center"] .fab { right: auto; left: 50%; transform: translateX(-50
     if (el.hasAttribute("data-edit")) { openGasto(el.getAttribute("data-edit")); return; }
     if (el.hasAttribute("data-editinc")) { openIngreso(el.getAttribute("data-editinc")); return; }
     var act = el.getAttribute("data-act") || "";
-    if (act === "prev" || act === "next") { ui.proj = ""; var nk = shiftKey(ui.monthKey, act === "prev" ? -1 : 1); if (nk >= FIRST_KEY && nk <= LAST_KEY) { ui.monthKey = nk; ui.form = ""; ui.edit = null; say(""); render(); } return; }
+    if (act === "prev" || act === "next") { ui.proj = ""; var nk = shiftKey(ui.monthKey, act === "prev" ? -1 : 1); if (nk >= FIRST_KEY && nk <= LAST_KEY) { ui.monthTouched = true; ui.monthKey = nk; ui.form = ""; ui.edit = null; say(""); render(); } return; }
     if (act.indexOf("lay:") === 0) { var lp = act.split(":"); if (lp[1] === "reset") { LAYOUT.tabs = LAYOUT_DEFAULT.tabs; LAYOUT.fab = LAYOUT_DEFAULT.fab; } else if (lp[1] === "tabs" || lp[1] === "fab") { LAYOUT[lp[1]] = lp[2]; } layoutSave(); render(); return; }
     if (el.hasAttribute("data-sel")) { var sid = el.getAttribute("data-sel"); if (ui.sel[sid]) delete ui.sel[sid]; else ui.sel[sid] = 1; ui.selAsk = false; var sy = window.scrollY; render(); window.scrollTo(0, sy); return; }
     if (act.indexOf("sel:") === 0) { selAct(act.slice(4)); return; }
@@ -3269,7 +3273,7 @@ html[data-fab="center"] .fab { right: auto; left: 50%; transform: translateX(-50
     }
     if (act === "projexit") { ui.proj = ""; say(""); render(); window.scrollTo(0, 0); return; }
     if (act.indexOf("projgo:") === 0) { var pk = act.slice(7); if (!ensureMonth(pk)) { say("Ese mes queda fuera del rango.", "bad"); render(); return; } ui.proj = pk; ui.monthKey = pk; ui.tab = dos() ? "dividir" : "inicio"; ui.form = ""; ui.edit = null; say(""); render(); window.scrollTo(0, 0); return; }
-    if (act.indexOf("ymonth:") === 0) { ui.proj = ""; ui.monthKey = act.slice(7); ui.tab = "inicio"; ui.form = ""; ui.edit = null; say(""); render(); window.scrollTo(0, 0); return; }
+    if (act.indexOf("ymonth:") === 0) { ui.proj = ""; ui.monthTouched = true; ui.monthKey = act.slice(7); ui.tab = "inicio"; ui.form = ""; ui.edit = null; say(""); render(); window.scrollTo(0, 0); return; }
     if (act === "close-month") { ui.form = "cierre"; ui.edit = null; say(""); render(); window.scrollTo(0, 0); return; }
     if (act === "reopen-month") { delete state.closed[ui.monthKey]; say(monthLabel(ui.monthKey) + " reabierto.", "ok"); render(); return; }
     if (act === "add-month") { addMonth(1); return; }
@@ -3303,7 +3307,7 @@ html[data-fab="center"] .fab { right: auto; left: 50%; transform: translateX(-50
     }
     if (el.hasAttribute("data-del")) {
       var id = el.getAttribute("data-del"), ix = state.tx.findIndex(function (t) { return t.id === id; });
-      if (ix >= 0) { var rec = state.tx.splice(ix, 1)[0]; ui.form = ""; ui.edit = null; say("Gasto eliminado: " + rec.desc + ".", "ok", { kind: "tx", rec: rec, idx: ix }); }
+      if (ix >= 0) { var rec = state.tx.splice(ix, 1)[0]; preTomb([rec]); ui.form = ""; ui.edit = null; say("Gasto eliminado: " + rec.desc + ".", "ok", { kind: "tx", rec: rec, idx: ix }); }
       render(); return;
     }
     if (el.hasAttribute("data-delinc")) {
@@ -3345,7 +3349,7 @@ html[data-fab="center"] .fab { right: auto; left: 50%; transform: translateX(-50
     if (t.id === "m-pick") {
       if (t.value === "__prev") return addMonth(-1);
       if (t.value === "__next") return addMonth(1);
-      ui.monthKey = t.value; ui.form = ""; ui.edit = null; say(""); render(); return;
+      ui.monthTouched = true; ui.proj = ""; ui.monthKey = t.value; ui.form = ""; ui.edit = null; say(""); render(); return;
     }
     if (t.name === "pm") { ui.pmTouched = true; updatePreview(); return; }
     if (t.id === "f-cat") { ui.catTouched = true; var h = $("cat-hint"); if (h) h.hidden = true; syncForm(); return; }
@@ -3469,8 +3473,8 @@ html[data-fab="center"] .fab { right: auto; left: 50%; transform: translateX(-50
       if (exn || exa > 0) { if (!(exa > 0 && exa < rec.amt)) return formErr("Escribe cuánto le toca a esa persona: más de 0 y menos que el total.", "f-exta"); rec.ext = inst ? null : { name: exn || "Otra persona", amt: Math.round(exa * 100) / 100, paid: !!(editing && editing.ext && editing.ext.name === (exn || "Otra persona") && editing.ext.paid) }; } else rec.ext = null;
       if (cw) rec.w = cw;
       if (editing && !cw) delete editing.w;
-      if (editing) { if (editing.w && (editing.amt !== rec.amt || (editing.split || []).slice().sort().join() !== rec.split.slice().sort().join())) delete editing.w; Object.keys(rec).forEach(function (kk) { editing[kk] = rec[kk]; }); } else { rec.id = nid("t"); state.tx.push(rec); }
-      ui.monthKey = pm; ui.form = ""; ui.edit = null;
+      if (editing) { if (editing.w && (editing.amt !== rec.amt || (editing.split || []).slice().sort().join() !== rec.split.slice().sort().join())) delete editing.w; Object.keys(rec).forEach(function (kk) { editing[kk] = rec[kk]; }); delete editing.pre; } else { rec.id = nid("t"); state.tx.push(rec); }
+      ui.monthTouched = true; ui.monthKey = pm; ui.form = ""; ui.edit = null;
       say((editing ? "Gasto actualizado: " : "Gasto agregado: ") + desc + ", " + fmt(rec.amt) + (inst ? " en " + inst.n + " cuotas de " + fmt(cuotaOf({ amt: rec.amt, inst: inst })) : "") + ". Se paga en " + monthLabel(pm) + (pm > CUR_KEY ? " (próximo a pagar)." : "."), "ok"); render(); return;
     }
     if (name === "cierre") { doClose(f); return; }
@@ -3780,11 +3784,41 @@ html[data-fab="center"] .fab { right: auto; left: 50%; transform: translateX(-50
     setSyncUi("Guardando…", "busy");
     SYNC.timer = setTimeout(flush, 700);
   }
+  /* ---------- Mes activo y mes siguiente ya preparado (fijos copiados de forma real, ligados al mes activo) ---------- */
+  function activeKey() { var k = CUR_KEY, n = 0; while (state.closed && state.closed[k] && n < 12) { k = shiftKey(k, 1); n++; } return k; }
+  function followActive() { if (ui.monthTouched || ui.proj) return; var k = activeKey(); if (k !== ui.monthKey && ensureMonth(k)) { ui.monthKey = k; ui.form = ""; ui.edit = null; } }
+  function autoPrep() {
+    if (SYNC.db && !SYNC.ready) return;
+    var A = activeKey(), N = shiftKey(A, 1), now = Date.now(), seq = 0, isOne = function (t) { return !(t.inst && t.inst.n > 1); };
+    if ((state.closed && state.closed[N]) || !ensureMonth(N)) return;
+    var inN = state.tx.filter(function (t) { return isOne(t) && t.pm === N; });
+    var srcs = state.tx.filter(function (t) { return isOne(t) && t.pm === A && t.rec && !t.zid; });
+    var live = {};
+    srcs.forEach(function (s) {
+      if ((s.nopre || []).indexOf(N) >= 0) return;
+      live[s.id] = true;
+      var c = inN.filter(function (x) { return x.pre === s.id; })[0];
+      if (!c && inN.some(function (x) { return x.desc === s.desc && x.card === s.card && x.cat === s.cat; })) return;
+      var dk = shiftKey(String(s.date || A + "-01").slice(0, 7), 1), day = Math.min(+String(s.date || "").slice(8) || 1, daysIn(dk));
+      var w = JSON.parse(JSON.stringify(s)); delete w.nopre; delete w.pre;
+      w.id = "pre_" + s.id + "_" + N; w.pm = N; w.date = dk + "-" + pad(day); w.rec = true; w.pre = s.id; w.seq = c ? c.seq : now + seq++;
+      if (s.ext) w.ext = { name: s.ext.name, amt: s.ext.amt, paid: !!(c && c.ext && c.ext.paid) };
+      if (!c) { state.tx.push(w); return; }
+      if (JSON.stringify(c) !== JSON.stringify(w)) { Object.keys(c).forEach(function (kk) { delete c[kk]; }); Object.keys(w).forEach(function (kk) { c[kk] = w[kk]; }); }
+    });
+    var gone = inN.filter(function (x) { return x.pre && !live[x.pre]; });
+    if (gone.length) state.tx = state.tx.filter(function (t) { return gone.indexOf(t) < 0; });
+  }
+  function preTomb(list) {
+    list.forEach(function (r) { if (!r || !r.pre) return; var s = state.tx.filter(function (x) { return x.id === r.pre; })[0]; if (s) { s.nopre = (s.nopre || []).concat([r.pm]); } });
+  }
   var _render = render;
   render = function () {
     if (SYNC.defer && SYNC.ready && !SYNC.timer && !SYNC.busy && !formOpen()) remoteChanged(true);
+    try { autoPrep(); followActive(); } catch (er) {}
     _render(); animPost(); scheduleSync();
   };
+  render();
   (async function initSync() {
     var db = null;
     try { if (window.claude && window.claude.use) db = await window.claude.use("db"); } catch (e) {}
@@ -3875,7 +3909,7 @@ html[data-fab="center"] .fab { right: auto; left: 50%; transform: translateX(-50
       var ids = Object.keys(ui.sel), n = ids.length;
       (async function () {
         if (SYNC.db && SYNC.canWrite) { var ok = await snapSave("Antes de borrar " + n + " gastos", true); if (!ok) { say("No se pudo guardar el punto de seguridad; no se borró nada.", "bad"); render(); return; } }
-        var recs = state.tx.filter(function (t) { return ui.sel[t.id]; });
+        var recs = state.tx.filter(function (t) { return ui.sel[t.id]; }); preTomb(recs);
         state.tx = state.tx.filter(function (t) { return !ui.sel[t.id]; });
         ui.sel = {}; ui.selAsk = false; ui.selMode = false;
         say(recs.length + " gasto" + (recs.length === 1 ? "" : "s") + " eliminado" + (recs.length === 1 ? "" : "s") + ".", "ok", { kind: "txs", recs: recs });
