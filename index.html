@@ -1323,13 +1323,15 @@ html[data-fab="center"] .fab { right: auto; left: 50%; transform: translateX(-50
       '<div class="field"><label for="f-fecha">Fecha del gasto (cuándo lo compraste)</label><input id="f-fecha" name="fecha" type="date" value="' + d.date + '"></div>' +
       '<div class="field"><span class="lbl">Para pagar en</span><div class="segs" id="pm-segs" role="radiogroup" aria-label="Para pagar en">' + offs.map(function (o) { return '<label class="seg"><input type="radio" name="pm" value="' + o + '"' + (o === off ? " checked" : "") + '><span data-off="' + o + '">' + esc(pmText(d.date, o)) + "</span></label>"; }).join("") + '</div><span class="note">Este mes = ya lo gastaste. Próximo mes = lo pagas después, por ejemplo con el resumen de la tarjeta.</span></div>' +
       ownerBlock + extBlock + '<p class="preview" id="f-preview" aria-live="polite"></p>' + '<div class="checks" style="margin-top:2px"><label><input type="checkbox" name="rec"' + (d.rec ? " checked" : "") + '> Se repite todos los meses</label></div><span class="note">Al cerrar el mes se trae solo al siguiente (alquiler, servicios, suscripciones, consultas…).</span>' +
-      '<details' + (t && (t.inst || t.note || t.card2) ? " open" : "") + '><summary>Más opciones: cuotas y observaciones</summary><div class="two">' +
+      '<details' + (t && (t.note || t.card2) ? " open" : "") + '><summary>Más opciones: observaciones y otra tarjeta</summary><div class="two">' +
       '<div class="field"><label for="f-note">Observaciones (opcional)</label><input id="f-note" name="note" autocomplete="off" value="' + esc(d.note || "") + '"></div></div>' +
       '<div class="two" style="margin-top:12px"><div class="field"><label for="f-card2">Pagar una parte con otra tarjeta (opcional)</label>' + sel("f-card2", [["", "— Ninguna —"]].concat(enabledCards(d.card2).map(function (c) { return [c.id, c.name + (dos() ? " · " + ownerName(c) : "")]; })), d.card2 || "") + '</div><div class="field" id="part2-wrap" hidden><label for="f-part2">% que va a esa tarjeta</label><input id="f-part2" name="part2" inputmode="decimal" autocomplete="off" placeholder="Ej: 50" value="' + esc(d.card2 ? Math.round((d.part2 || 0) * 100) : "") + '"></div></div>' +
       '<span class="note">' + (dos() ? "Sirve cuando, por ejemplo, la mitad de un gasto la cubre la tarjeta de otra persona. Sigue contando en el presupuesto de a quien le corresponde el gasto." : "Sirve cuando repartes un gasto entre dos tarjetas.") + "</span>" +
-      '<div id="inst-wrap" class="full" hidden style="align-items:flex-end;margin-top:12px"><div class="field" style="min-width:140px"><label for="f-n">¿En cuántas cuotas?</label>' + sel("f-n", [[1,"1 (un pago)"],[2,"2"],[3,"3"],[6,"6"],[9,"9"],[12,"12"],[18,"18"],[24,"24"]], inst.n) + "</div>" +
+      '</details>' +
+      '<div id="inst-wrap" class="full" hidden style="align-items:flex-end;margin-top:12px"><div class="field" style="min-width:140px"><label for="f-n">¿En cuántas cuotas?</label>' + sel("f-n", [[1,"1 (un pago)"],[2,"2"],[3,"3"],[6,"6"],[9,"9"],[12,"12"],[18,"18"],[24,"24"],["otro","Otra cantidad…"]], [1,2,3,6,9,12,18,24].indexOf(+inst.n) >= 0 ? inst.n : "otro") + "</div>" +
+      '<div class="field" id="n2-wrap" style="min-width:130px"' + ([1,2,3,6,9,12,18,24].indexOf(+inst.n) >= 0 ? " hidden" : "") + '><label for="f-n2">Cantidad de cuotas</label><input id="f-n2" name="n2" type="number" min="2" max="60" step="1" inputmode="numeric" placeholder="Ej: 20" value="' + ([1,2,3,6,9,12,18,24].indexOf(+inst.n) >= 0 ? "" : esc(inst.n)) + '"></div>' +
       '<div class="checks" style="padding-bottom:10px"><label><input type="checkbox" id="f-free" name="free"' + (inst.free ? " checked" : "") + '> Sin interés</label></div>' +
-      '<div class="field" id="rate-wrap" style="min-width:150px" hidden><label for="f-rate">Recargo total (%)</label><input id="f-rate" name="rate" inputmode="decimal" placeholder="Ej: 18" value="' + esc(inst.rate || "") + '"></div></div></details>' +
+      '<div class="field" id="rate-wrap" style="min-width:150px" hidden><label for="f-rate">Recargo total (%)</label><input id="f-rate" name="rate" inputmode="decimal" placeholder="Ej: 18" value="' + esc(inst.rate || "") + '"></div></div>' +
       '<div class="full"><button class="btn primary" type="submit">' + (t ? "Guardar cambios" : "Guardar gasto") + '</button><button class="btn" type="button" data-act="cancel">Cancelar</button>' + (t ? '<button class="btn" type="button" data-del="' + t.id + '">Eliminar</button>' : "") + '<span class="form-error" id="form-error" role="alert"></span></div></form>';
   }
   function formCard() { return ui.form === "gasto" ? '<section class="card" id="form-card">' + gastoForm() + "</section>" : ""; }
@@ -2525,7 +2527,7 @@ html[data-fab="center"] .fab { right: auto; left: 50%; transform: translateX(-50
     { t: "Agrega tus tarjetas y medios de pago", go: ["tarjetas", "Ir a Tarjetas"], b: ["En la pestaña Tarjetas ves cuánto llevas en cada una y puedes agregar, editar o eliminar. Cada tarjeta tiene nombre, tipo, red, banco, titular y, si quieres, día de cierre y de vencimiento aproximado.", "También puedes crear medios como Efectivo, Billetera o Gasto Fijo. Un gasto puede pagarse parte con una tarjeta y parte con otra (en Más opciones).", "Nunca escribas números de tarjeta: la app no los pide y rechaza lo que parezca uno."] },
     { t: "Registra los ingresos", go: ["ingresos:add", "Agregar un ingreso"], b: ["Anota lo que entra: sueldo, trabajos extra, alquileres. Si llevan las cuentas entre varios, marcas de quién es cada ingreso y listo.", "El Inicio calcula cuánto te sobra y tu porcentaje de ahorro.", "Con los ingresos, los consejos te avisan cuando pasas el 50%, 75% y 90%."] },
     { t: "Agrega un gasto en segundos", go: ["inicio:add", "Probar con un gasto"], b: ["Desde Inicio toca \"Agregar gasto\" (o el botón flotante). Escribe el monto y una descripción: la categoría se sugiere sola.", "\"Para pagar en\" decide en qué mes cuenta: este mes si ya lo gastaste, o el próximo si lo vas a pagar después, como el resumen de la tarjeta.", "Si somos dos, marca de quién es el gasto: de uno, del otro o de ambos al 50/50.", "En \"Más opciones\" van la fecha, las cuotas y las observaciones. El lápiz edita y la X elimina, con \"Deshacer\"."] },
-    { t: "Compras en cuotas", go: ["cuotas", "Ir a Cuotas"], b: ["Con una tarjeta de crédito aparece la opción de cuotas: de 1 a 24, sin interés o con recargo.", "La pestaña Cuotas muestra cuánto debes en total, cuántas faltan de cada plan, cuándo termina y cuánto pagarás cada mes.", "La primera cuota cae en el mes que elegiste en \"Para pagar en\"."] },
+    { t: "Compras en cuotas", go: ["cuotas", "Ir a Cuotas"], b: ["Con una tarjeta de crédito aparece la opción de cuotas: elige 1, 2, 3, 6, 9, 12, 18 o 24, o \"Otra cantidad…\" y escribe el número que quieras (por ejemplo 20); la app calcula la cuota. Puede ser sin interés o con recargo.", "La pestaña Cuotas muestra cuánto debes en total, cuántas faltan de cada plan, cuándo termina y cuánto pagarás cada mes.", "La primera cuota cae en el mes que elegiste en \"Para pagar en\"."] },
     { t: "Quién le debe a quién", go: ["dividir", "Ir a Dividir"], b: ["Solo aparece si elegiste dos personas o más.", "Para cada tarjeta eliges quién la pagó este mes, y la app calcula lo que le corresponde al otro.", "Al final de Inicio ves cuánto le toca pagar a cada uno, el resumen por tarjeta y la transferencia que deben hacerse.", "En \"Gastos del mes\" cambias de quién es cada gasto sin abrirlo. \"Gasto por participante\" muestra lo que le toca a cada quien, con qué tarjetas se pagó y cuánto lleva de su presupuesto."] },
     { t: "Eventos: grupos temporales", go: ["eventos", "Ir a Eventos"], b: ["Para una fiesta, un asado o un viaje: creas un evento y pones los nombres de quienes participan.", "Cada persona suma lo que va comprando y de quién es cada compra (para todos o solo para algunos).", "La app calcula cuánto pagó cada quien, cuánto le corresponde y quién le paga a quién. Si tú compraste todo, cada uno ve cuánto te debe; si dos gastaron lo mismo, quedan a mano.", "Es independiente de tu presupuesto mensual."] },
     { t: "Instala zwallet en tu celular", go: ["ajustes", "Ir a Ajustes"], b: ["Abre la dirección de zwallet en el navegador del celular e inicia sesión con tu correo.", "Android (Chrome): menú de los tres puntos → \"Instalar app\" o \"Agregar a pantalla principal\". iPhone (Safari): botón Compartir → \"Agregar a inicio\".", "En la computadora, Chrome o Edge muestran un icono de instalar en la barra de direcciones. También está el botón \"Instalar app\" en Ajustes.", "Queda con su icono y se abre a pantalla completa, igual que una app. Funciona en el navegador y como app: los datos son los mismos."] },
@@ -2590,9 +2592,10 @@ html[data-fab="center"] .fab { right: auto; left: 50%; transform: translateX(-50
   }
 
   /* Versión de la app y puntos de restauración */
-  var APP_VERSION = "v52";
+  var APP_VERSION = "v53";
   (function () { var el = document.getElementById("appver"); if (el) el.textContent = "" + APP_VERSION; })();
   var CHANGELOG = [
+    ["v53", "Cuotas: nueva opcion Otra cantidad (ej. 20 cuotas, de 2 a 60) que calcula la cuota; el bloque de cuotas ahora se ve siempre con tarjeta de credito, ya no esta escondido en Mas opciones; se puede editar a cualquier cantidad."],
     ["v52", "Los ingresos del mes activo tambien se copian al mes adelantado y se actualizan igual que los gastos fijos. Al agregar un ingreso estando en un mes futuro, la fecha propuesta es el dia 1 de ese mes."],
     ["v51", "Mes activo y mes adelantado: la app abre en el primer mes sin cerrar (enero hasta que lo cierres, despues febrero, sin importar la fecha). El mes siguiente ya viene preparado con los gastos fijos (copia real que sigue a los cambios del mes activo) y las cuotas. Al cerrar no se duplica nada."],
     ["v50", "Proyeccion por persona: desde la tarjeta Cuanto me queda, boton Ver (mes) por persona abre ese mes con gastos fijos, cuotas e ingresos como si ya hubieras cerrado el anterior (Dividir, Inicio, Gastos), sin guardar nada."],
@@ -3088,6 +3091,7 @@ html[data-fab="center"] .fab { right: auto; left: 50%; transform: translateX(-50
   }
   function say(msg, kind, undo) { ui.msg = msg; ui.kind = kind || ""; ui.undo = undo || null; }
   function gform() { return document.querySelector('form[data-form="gasto"]'); }
+  function instN() { var sl = $("f-n"); if (!sl) return 1; if (sl.value === "otro") { var v = parseInt(($("f-n2") || {}).value, 10); return v > 0 ? v : 0; } return +sl.value; }
   function formAmounts() {
     var f = gform(); if (!f) return null;
     var raw = parseAmount(f.elements.monto.value), isUsd = f.querySelector('input[name="cur"]:checked') && f.querySelector('input[name="cur"]:checked').value === "usd";
@@ -3109,7 +3113,7 @@ html[data-fab="center"] .fab { right: auto; left: 50%; transform: translateX(-50
     if (A.usd) parts.push("USD " + A.raw + " → pesos base " + fmt(A.base) + " → con recargo " + state.usdSurcharge + "% a pagar " + fmt(A.amt) + ".");
     var c2 = $("f-card2").value, p2 = c2 ? parseAmount($("f-part2").value) : NaN;
     if (c2 && p2 > 0 && p2 < 100) parts.push(Math.round(p2) + "% con " + cardName(c2) + " y " + Math.round(100 - p2) + "% con " + cardName($("f-medio").value) + ".");
-    var n = +$("f-n").value, credit = !$("inst-wrap").hidden && n > 1;
+    var n = instN(), credit = !$("inst-wrap").hidden && n > 1;
     var total = A.amt;
     if (credit) { var rt = $("f-free").checked ? 0 : (parseAmount($("f-rate").value) || 0); parts.push(n + " cuotas de " + fmt(Math.round(total * (1 + rt / 100) / n)) + (rt ? " (con recargo " + rt + "%)" : " sin interés") + "."); total = total * (1 + rt / 100) / n; }
     if (dos()) {
@@ -3135,7 +3139,7 @@ html[data-fab="center"] .fab { right: auto; left: 50%; transform: translateX(-50
       var cd = cardOf(m.value), isCredit = !!cd && cd.kind === "Crédito";
       $("inst-wrap").hidden = !isCredit;
       $("part2-wrap").hidden = !$("f-card2").value;
-      $("rate-wrap").hidden = !isCredit || $("f-free").checked || +$("f-n").value <= 1;
+      $("n2-wrap").hidden = $("f-n").value !== "otro"; $("rate-wrap").hidden = !isCredit || $("f-free").checked || instN() <= 1;
       var date = $("f-fecha").value;
       if (!ui.pmTouched && !(ui.edit && ui.edit.kind === "gasto")) { var r = document.querySelector('input[name="pm"][value="' + (dateOk(date) ? mDiff(date.slice(0, 7), pmDefault()) : 1) + '"]'); if (r) r.checked = true; }
       if (dateOk(date)) document.querySelectorAll("#pm-segs span[data-off]").forEach(function (sp) { sp.textContent = pmText(date, +sp.getAttribute("data-off")); });
@@ -3144,6 +3148,7 @@ html[data-fab="center"] .fab { right: auto; left: 50%; transform: translateX(-50
       updatePreview();
     }
   }
+  document.addEventListener("input", function (e) { if (e.target && e.target.id === "f-n2") { syncForm(); } });
   function openGasto(editId) {
     if (editId && ui.tab !== "inicio") ui.tab = "gastos";
     if (!editId && ["inicio", "gastos"].indexOf(ui.tab) < 0) ui.tab = "gastos";
@@ -3465,10 +3470,12 @@ html[data-fab="center"] .fab { right: auto; left: 50%; transform: translateX(-50
         p2 = p2 / 100;
       }
       var inst = null, cd = cardOf($("f-medio").value);
-      if (cd && cd.kind === "Crédito" && +$("f-n").value > 1) {
+      var nIn = instN();
+      if (cd && cd.kind === "Crédito" && $("f-n").value === "otro" && !(nIn >= 2 && nIn <= 60)) return formErr("Escribe en cuántas cuotas (de 2 a 60).", "f-n2");
+      if (cd && cd.kind === "Crédito" && nIn > 1) {
         var free = $("f-free").checked, rate = free ? 0 : parseAmount($("f-rate").value);
         if (!free && !(rate >= 0)) return formErr("Escribe el recargo total en %, por ejemplo 18.", "f-rate");
-        inst = { n: +$("f-n").value, free: free, rate: free ? 0 : rate };
+        inst = { n: nIn, free: free, rate: free ? 0 : rate };
       }
       var rec = { date: date, pm: pm, desc: desc, cat: cat, card: $("f-medio").value, amt: Math.round(A.amt * 100) / 100, usd: A.usd ? A.raw : null, split: split, inst: inst, note: g("note"), card2: c2, part2: p2, rec: !!f.querySelector('input[name="rec"]:checked') };
       var editing = ui.edit && ui.edit.kind === "gasto" ? state.tx.filter(function (x) { return x.id === ui.edit.id; })[0] : null;
