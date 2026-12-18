@@ -1256,16 +1256,18 @@ html[data-fab="center"] .fab { right: auto; left: 50%; transform: translateX(-50
     return '<svg class="donut" viewBox="0 0 200 200" role="img" aria-label="Distribución del gasto por categoría"><circle cx="100" cy="100" r="' + R + '" fill="none" stroke-width="26" style="stroke:var(--track)"/>' + segs +
       '<text class="d-lbl" x="100" y="94" text-anchor="middle">Total</text><text class="d-val" x="100" y="119" text-anchor="middle">' + esc(compact(total)) + "</text></svg>";
   }
-  function bars(keys, vals, sel, line, aria) {
+  function bars(keys, vals, sel, line, aria, clk) {
     var max = Math.max(line || 0, Math.max.apply(null, vals.concat([1]))) * 1.1;
     var W = 360, base = 164, plot = 130, n = keys.length, slot = (W - 16) / n, bw = Math.min(34, slot * 0.6);
     var s = '<svg class="trend" viewBox="0 0 ' + W + ' 192" role="img" aria-label="' + esc(aria) + '"><line x1="8" x2="' + (W - 8) + '" y1="' + base + '" y2="' + base + '" style="stroke:var(--line)"/>';
     if (line) { var yb = base - line / max * plot; s += '<line x1="8" x2="' + (W - 8) + '" y1="' + yb.toFixed(1) + '" y2="' + yb.toFixed(1) + '" style="stroke:var(--ink-2)" stroke-width="1.5" stroke-dasharray="4 4"/>'; }
     keys.forEach(function (k, i) {
       var isSel = k === sel, h = vals[i] / max * plot, cx = 8 + slot * i + slot / 2, y = base - h;
+      if (clk) s += '<g data-cuk="' + k + '" style="cursor:pointer"><rect x="' + (8 + slot * i).toFixed(1) + '" y="0" width="' + slot.toFixed(1) + '" height="192" style="fill:transparent"/>';
       s += '<rect x="' + (cx - bw / 2).toFixed(1) + '" y="' + y.toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + Math.max(h, 0).toFixed(1) + '" rx="4" style="fill:' + (isSel ? "var(--ink)" : "var(--bar)") + '"/>';
       s += '<text class="t-val' + (isSel ? " sel" : "") + '" x="' + cx.toFixed(1) + '" y="' + (y - 6).toFixed(1) + '">' + compact(vals[i]) + "</text>";
       s += '<text class="t-mes' + (isSel ? " sel" : "") + '" x="' + cx.toFixed(1) + '" y="182">' + MES3[+k.slice(5) - 1] + "</text>";
+      if (clk) s += "</g>";
     });
     return s + "</svg>";
   }
@@ -1639,6 +1641,15 @@ html[data-fab="center"] .fab { right: auto; left: 50%; transform: translateX(-50
   });
 
   /* ----- Cuotas ----- */
+  function cuMonthPanel(keys, K) {
+    var chips = '<div class="actions" style="margin-top:10px;gap:6px;flex-wrap:wrap">' + keys.map(function (k) { return '<button class="btn small' + (k === K ? " primary" : "") + '" type="button" data-cuk="' + k + '" aria-pressed="' + (k === K) + '">' + MES3[+k.slice(5) - 1] + (k.slice(0, 4) !== keys[0].slice(0, 4) && +k.slice(5) === 1 ? " " + k.slice(0, 4) : "") + "</button>"; }).join("") + "</div>";
+    var L = chargesOf(K).filter(function (c) { return c.label; }).map(function (c) { var pr = c.label.split("/"), r = +pr[1] - +pr[0]; return { c: c, i: +pr[0], n: +pr[1], r: r }; });
+    L.sort(function (a, b) { return a.r - b.r || b.c.amt - a.c.amt; });
+    var tot = L.reduce(function (t, x) { return t + x.c.amt; }, 0), after = L.reduce(function (t, x) { return t + x.r * x.c.amt; }, 0);
+    var rows = L.length ? L.map(function (x) { return '<li class="snaprow" style="grid-template-columns:1fr auto"><span>' + esc(x.c.t.desc) + " <small>(cuota " + x.i + " de " + x.n + (x.r === 0 ? " · es la última" : " · faltan " + x.r + " después") + ')</small></span><b class="num">' + fmt(x.c.amt) + "</b></li>"; }).join("") : '<li class="empty">No hay cuotas este mes.</li>';
+    return chips + '<h3 style="margin:14px 0 6px">Cuotas de ' + esc(monthName(K)) + " " + K.slice(0, 4) + '</h3><ul class="list">' + rows + "</ul>" +
+      (L.length ? '<p class="note" style="margin-top:8px">Total del mes: <b class="num">' + fmt(tot) + '</b> · Después de ' + esc(monthName(K)) + " quedan <b class=\"num\">" + fmt(after) + "</b> en cuotas de estas compras.</p>" : "");
+  }
   function catFixCard() {
     var L = state.tx.filter(function (t) { return t.cat === "cuota"; });
     if (!L.length) return "";
@@ -1651,11 +1662,14 @@ html[data-fab="center"] .fab { right: auto; left: 50%; transform: translateX(-50
   }
   function viewCuotas() {
     var P = plans(), active = P.filter(function (p) { return p.pending > 0; }), done = P.filter(function (p) { return p.pending === 0 && p.end >= CUR_KEY; }), old = P.filter(function (p) { return p.pending === 0 && p.end < CUR_KEY; });
+    function byEnd(a, b) { return a.end < b.end ? -1 : a.end > b.end ? 1 : a.pending - b.pending || b.cuota - a.cuota; }
+    active.sort(byEnd); done.sort(byEnd);
     var debt = active.reduce(function (s, p) { return s + p.left; }, 0);
     var thisM = totals(CUR_KEY).cuotas, nextM = chargesOf(shiftKey(CUR_KEY, 1)).filter(function (c) { return c.label; }).reduce(function (s, c) { return s + c.amt; }, 0);
     var keys = [], vals = [];
     for (var i = 0; i < 9; i++) { var kk = shiftKey(CUR_KEY, i); keys.push(kk); vals.push(chargesOf(kk).filter(function (c) { return c.label; }).reduce(function (s, c) { return s + c.amt; }, 0)); }
     var extra = active.reduce(function (s, p) { return s + (p.total - p.t.amt) * (p.pending / p.n); }, 0);
+    var KM = ui.cuMonth && keys.indexOf(ui.cuMonth) >= 0 ? ui.cuMonth : keys[0];
     function planHtml(p) {
       var t = p.t;
       return '<div class="plan"><div class="plan-top"><b>' + esc(t.desc) + '</b><span class="num"><b>' + fmt(p.cuota) + '</b> por cuota</span></div><div class="prog" role="img" aria-label="' + p.paid + " de " + p.n + ' cuotas pagadas"><span style="width:' + (p.paid / p.n * 100).toFixed(0) + '%"></span></div>' +
@@ -1664,7 +1678,7 @@ html[data-fab="center"] .fab { right: auto; left: 50%; transform: translateX(-50
     }
     return catFixCard() + '<section class="card"><div class="sec-head"><div><h2>Cuotas pendientes</h2><p class="sec-sub">Todo lo que ya te comprometiste a pagar.</p></div><div class="actions">' + xlsxBtn() + "</div></div>" + statusP() +
       '<dl class="stats"><div><dt>Deuda en cuotas</dt><dd class="num">' + fmt(debt) + '</dd></div><div><dt>Este mes</dt><dd class="num">' + fmt(thisM) + '</dd></div><div><dt>Mes que viene</dt><dd class="num">' + fmt(nextM) + '</dd></div><div><dt>Planes activos</dt><dd class="num">' + active.length + "</dd></div>" + (extra > 0 ? '<div><dt>Intereses por pagar</dt><dd class="num neg">' + fmt(extra) + "</dd></div>" : "") + "</dl></section>" +
-      '<div class="grid2"><section class="card"><h2>Cuotas por mes</h2><p class="sec-sub">Lo que vas a pagar en cuotas en los próximos meses.</p>' + bars(keys, vals, CUR_KEY, 0, "Cuotas a pagar por mes") + '</section><section class="card"><h2>Planes en curso</h2>' + (active.length ? active.map(planHtml).join("") : '<p class="empty">No tienes cuotas pendientes.</p>') + "</section></div>" +
+      '<div class="grid2"><section class="card"><h2>Cuotas por mes</h2><p class="sec-sub">Toca una barra o un mes para ver qué cuotas caen en ese mes.</p>' + bars(keys, vals, KM, 0, "Cuotas a pagar por mes", true) + cuMonthPanel(keys, KM) + '</section><section class="card"><h2>Planes en curso</h2>' + (active.length ? active.map(planHtml).join("") : '<p class="empty">No tienes cuotas pendientes.</p>') + "</section></div>" +
       (done.length ? '<section class="card"><h2>Última cuota este mes</h2><p class="sec-sub">Después de este mes ya no se pagan.</p>' + done.map(planHtml).join("") + "</section>" : "") + (old.length ? '<details class="bbox"><summary>Cuotas ya terminadas (' + old.length + ')</summary>' + old.map(planHtml).join("") + "</details>" : "");
   }
 
@@ -2558,7 +2572,7 @@ html[data-fab="center"] .fab { right: auto; left: 50%; transform: translateX(-50
     { id: "excel", n: "Repetidos y copiar a Excel", go: "gastos", what: "Dos ayudas en Gastos para que las cuentas cuadren.", b: ["Si la app ve el mismo gasto dos veces en un mes, aparece un aviso amarillo. Toca \"Revisar\" y quita los repetidos (se puede deshacer).", "\"Copiar para Excel\" copia la tabla que estás viendo, con el total y la parte de cada uno. Luego pega en Excel con Ctrl+V.", "Los montos se copian con coma decimal, para que Excel en español los tome como números."] },
     { id: "voz", n: "Dictar por voz", go: "gastos:add", what: "En vez de escribir, hablas y la app llena el gasto por ti.", b: ["Toca \"🎤 Dictar\" (o \"Hablar\" dentro de \"Agregar gasto\"). La primera vez el celular pide permiso para el micrófono: dile que sí.", "Di todo en una frase. Por ejemplo: \"gasté quince mil en McDonald's con la Visa Galicia\".", "Entiende cosas como \"veinte lucas\", \"ayer\", \"en 6 cuotas\" o \"de los dos\".", "La app llena el formulario y te cuenta qué entendió. Revisa y toca \"Guardar gasto\": nada se guarda solo.", "Si tu celular no deja dictar, escribe la frase en el cuadro y toca \"Aplicar\"."] },
     { id: "tarjetas", n: "Tarjetas", go: "tarjetas", what: "Aquí van tus formas de pagar: tarjetas, efectivo, billetera.", b: ["Cada tarjeta muestra cuánto llevas gastado con ella este mes.", "Para crear una, toca agregar y ponle un nombre fácil de reconocer (ej. \"Visa Galicia Ed\").", "Puedes anotar el día que cierra y el día que vence, para acordarte de pagarla.", "También puedes crear \"Efectivo\" o \"Gasto Fijo\" para lo que no es tarjeta.", "Nunca escribas el número de la tarjeta: la app no lo necesita y no lo acepta."] },
-    { id: "cuotas", n: "Cuotas", go: "cuotas", what: "Si compraste algo \"en cuotas\", aquí ves cuánto te falta por pagar.", b: ["Una compra en cuotas es pagar un poco cada mes en lugar de todo de una vez.", "Al agregar el gasto con una tarjeta de crédito, aparece \"¿En cuántas cuotas?\". Elige cuántas.", "\"Sin interés\" significa que no te cobran de más. Si te cobran extra, desmárcalo y pon el porcentaje.", "En esta pestaña ves cuánto debes en total, cuántas cuotas faltan y cuándo termina cada compra."] },
+    { id: "cuotas", n: "Cuotas", go: "cuotas", what: "Si compraste algo \"en cuotas\", aquí ves cuánto te falta por pagar.", b: ["Los planes en curso salen ordenados: arriba los que terminan primero. Toca una barra de \"Cuotas por mes\" (o el botón del mes) y debajo ves qué cuotas caen en ese mes, cuántas faltan después y cuánto queda en total.", "Una compra en cuotas es pagar un poco cada mes en lugar de todo de una vez.", "Al agregar el gasto con una tarjeta de crédito, aparece \"¿En cuántas cuotas?\". Elige cuántas.", "\"Sin interés\" significa que no te cobran de más. Si te cobran extra, desmárcalo y pon el porcentaje.", "En esta pestaña ves cuánto debes en total, cuántas cuotas faltan y cuándo termina cada compra."] },
     { id: "ingresos", n: "Ingresos", go: "ingresos:add", what: "Lo que entra: tu sueldo y cualquier otra plata que recibes.", b: ["Toca agregar y anota el monto y de dónde viene (sueldo, trabajo extra, alquiler…).", "Si son dos, marca de quién es cada ingreso.", "Con esto la app sabe cuánto te sobra cada mes y cuánto estás ahorrando.", "Los consejos te avisan cuando ya gastaste la mitad, tres cuartos o casi todo lo que entra."] },
     { id: "dividir", n: "Dividir", go: "dividir", what: "Solo aparece si usan la app entre dos o más. Dice quién le debe a quién.", b: ["En cada tarjeta marcas quién la pagó este mes.", "La app suma lo que le toca a cada uno y te dice cuánto debe pasarle uno al otro.", "Al agregar un gasto marcas si es de uno, del otro o de los dos mitad y mitad.", "Para ver lo que le tocó a cada persona, mira \"Gasto por participante\"."] },
     { id: "eventos", n: "Eventos y restaurante", go: "eventos", what: "Para gastos de un grupo: una cena, un asado, un viaje, un cumpleaños.", b: ["Toca \"Nuevo evento\", ponle nombre y anota quiénes van.", "Cada vez que alguien compra algo, lo anotas y dices para quiénes fue.", "La app dice cuánto puso cada uno, cuánto le tocaba y quién le paga a quién.", "\"Cuenta de restaurante\": dices cuántas son las personas y agrupas por familia. Opción 1: escribes cuántos hay en cada grupo (ejemplo 5,1 = una familia de 5 y uno solo). Opción 2: cada uno por separado.", "Anotas cada plato y a qué grupo le tocó. La propina arranca en 10% y la puedes cambiar.", "Al final ves cuánto paga cada grupo con y sin propina, y puedes compartirlo por WhatsApp o anotar tu parte como gasto."] },
@@ -2604,61 +2618,62 @@ html[data-fab="center"] .fab { right: auto; left: 50%; transform: translateX(-50
   }
 
   /* Versión de la app y puntos de restauración */
-  var APP_VERSION = "v57";
+  var APP_VERSION = "v0.58";
   (function () { var el = document.getElementById("appver"); if (el) el.textContent = "" + APP_VERSION; })();
   var CHANGELOG = [
-    ["v57", "Cuotas: la categoria ahora dice en que gastaste (Hogar, Tecnologia, Regalo...) y ya no existe \"Cuota\" al cargar un gasto. En Cuotas aparece una tarjeta para reasignar la categoria de las compras viejas (con sugerencia). En Inicio, cada categoria muestra cuanto de ella esta en cuotas. Las palabras clave ya no mandan lavadora/celular/tv a Cuota. Las cuotas siguen pasando solas al mes siguiente."],
-    ["v56", "Gastos: nuevo boton Duplicar en cada gasto de la lista. Abre el formulario con todo copiado (descripcion, categoria, tarjeta, de quien es, cuotas) y la fecha de hoy; cambias el monto, guardas y listo. No toca el original."],
-    ["v55", "Gastos fijos: al cambiar el valor de un gasto que se repite todos los meses, la fecha pasa a ser hoy (fecha de pago) y el mes para pagar no cambia. Si cambias la fecha a mano, se respeta."],
-    ["v54", "Sincronizacion: un documento que fallaba ya no frena el resto (antes un solo error dejaba el telefono con datos que nunca llegaban al servidor); la etiqueta muestra Sin enviar (N) si hay datos pendientes; nuevo Diagnostico de sincronizacion en Ajustes con comparacion contra el servidor y boton para subir lo que falta."],
-    ["v53", "Cuotas: nueva opcion Otra cantidad (ej. 20 cuotas, de 2 a 60) que calcula la cuota; el bloque de cuotas ahora se ve siempre con tarjeta de credito, ya no esta escondido en Mas opciones; se puede editar a cualquier cantidad."],
-    ["v52", "Los ingresos del mes activo tambien se copian al mes adelantado y se actualizan igual que los gastos fijos. Al agregar un ingreso estando en un mes futuro, la fecha propuesta es el dia 1 de ese mes."],
-    ["v51", "Mes activo y mes adelantado: la app abre en el primer mes sin cerrar (enero hasta que lo cierres, despues febrero, sin importar la fecha). El mes siguiente ya viene preparado con los gastos fijos (copia real que sigue a los cambios del mes activo) y las cuotas. Al cerrar no se duplica nada."],
-    ["v50", "Proyeccion por persona: desde la tarjeta Cuanto me queda, boton Ver (mes) por persona abre ese mes con gastos fijos, cuotas e ingresos como si ya hubieras cerrado el anterior (Dividir, Inicio, Gastos), sin guardar nada."],
-    ["v49", "Corregido: la etiqueta de version de arriba decia v45 fija; ahora muestra la version real."],
-    ["v48", "Inicio: nueva tarjeta \"Cuanto me queda en (mes)\": proyecta ingresos, gastos fijos y cuotas de un mes futuro (ej. febrero) sin cerrar el mes actual."],
-    ["v47", "Agregar gasto: la Fecha del gasto (cuando lo compraste) ahora se ve siempre, arriba de Para pagar en; ya no esta escondida en Mas opciones."],
-    ["v46", "Para pagar en: ahora puedes elegir enero y meses siguientes (hasta 4 adelante); si cerraste un mes, el siguiente abierto queda por defecto."],
-    ["v45", "Boton Copiar para el Sheet: columnas en el orden de tu hoja, los gastos mas nuevos abajo."],
-    ["v44", "Reparto personalizado de un gasto: por porcentaje o por monto (ej. 75/25), el otro se completa solo."],
-    ["v43", "Gastos con parte de otra persona (ej. Debora): se carga completo, se cuenta solo tu parte y queda lo que te deben."],
-    ["v42", "Gastos: aviso de gastos repetidos con opcion de quitarlos, y boton Copiar para Excel."],
-    ["v41", "Recibe los gastos que manda ZTask (mercados): los revisas, eliges tarjeta y categoría, y se cargan sin duplicar."],
-    ["v40", "Tabla de Gastos ajustada: ya no se corta a la derecha."],
-    ["v39", "El logo nuevo ya no depende de la carpeta icons: va dentro de la pagina."],
-    ["v38", "Nuevo logo y tema principal rojo y dorado. Selector de 6 temas tecnológicos con animaciones (boton Tema)."],
-    ["v37", "Gastos: columna Se paga en, para ver en que mes se paga cada gasto."],
-    ["v36", "Gastos: buscador (nombre, tarjeta, tipo, monto, fecha) en este mes o en todos."],
-    ["v35", "Avisos: al registrar un gasto o evento, aviso en la app, en el navegador y por correo a los dos."],
-    ["v34", "Gastos: los montos de la tabla se ven con 2 decimales."],
-    ["v33", "Decimales con punto o coma al escribir montos en la PC."],
-    ["v32", "Tutorial rehecho en lenguaje simple: ver todo o por sección, y botón Tutorial en cada pestaña."],
-    ["v31", "Botón de tutorial en cada sección. Restaurante: núcleos por cantidad de personas (ej. 5,1)."],
-    ["v30", "Para pagar en arranca siempre en el mes siguiente (noviembre; en diciembre pasa a diciembre). Lo puedes cambiar."],
-    ["v29", "Dictar gastos por voz (o escribiendo una frase): monto, descripción, tarjeta, de quién y fecha se completan solos."],
-    ["v28", "Eventos: cuenta de restaurante por núcleos con propina, registrar mi parte y compartir. Gastos en tabla ordenable. Compartir lo que se debe con alias."],
-    ["v27", "App web instalable (GitHub + Firebase) con puente al Google Sheet: traer cambios, enviar el mes y configuración desde el Sheet."],
-    ["v26", "Elegir el mes al crear el Sheet desde Ajustes."],
-    ["v25", "Botón Actualizar desde el Sheet, arriba de Ajustes."],
-    ["v24", "En Gastos aparece primero el último gasto cargado, como un resumen de tarjeta."],
-    ["v23", "El Excel trae solo la tabla de gastos, en el mismo orden que tu tabla."],
-    ["v22", "La app abre en el próximo mes a pagar (noviembre) en vez del mes en curso."],
-    ["v21", "El Excel que descargas sale con el mismo formato de tu pestaña mensual del Balance Mensual."],
-    ["v20", "Nueva pestaña Calculadora (con %, IVA, dólares y usar como monto de un gasto)."],
-    ["v19", "Botón Agregar gasto en blanco."],
-    ["v18", "Nuevo nombre zwallet, logo y colores rojo, negro y verde."],
-    ["v17", "Dividir: arranca vacío; trae fijos y tarjetas, marcas quién pagó y se calcula el saldo neto."],
-    ["v16", "Más bonito: animaciones, barra superior corregida, detalle del próximo mes."],
-    ["v15", "Botón en Ajustes para crear en Drive un Sheet con los gastos del mes."],
-    ["v14", "Traer cambios del Google Sheet (mes más reciente) al abrir la app o con un botón."],
-    ["v13", "Cambiar de quién es el gasto a varios a la vez (modo Seleccionar)."],
-    ["v12", "Iconos en las secciones y en los gastos, y un diseño más pulido."],
-    ["v11", "Orden de las secciones editable, próximo mes a pagar siempre visible en Inicio y permisos al final de Ajustes."],
-    ["v10", "Presupuesto individual por mes para cada persona (Eduardo, Zaydi o las que sean), además del grupal."],
-    ["v9", "Corrige borrar un gasto y los filtros de categoría. Número de versión, puntos de restauración de datos, borrado masivo en Gastos y acceso a Compartir y permisos."],
-    ["v8", "Ubicación de los botones en Ajustes."],
-    ["v7", "Resumen del año."],
-    ["v6", "Cerrar mes, cuotas y categorías."]
+    ["v0.58", "Cuotas: los planes en curso se ordenan por la proxima a terminar (arriba las que vencen primero). Las barras de Cuotas por mes se pueden tocar (o elegir el mes con los botones) y abajo salen las cuotas de ese mes, cuantas faltan despues y el total que queda. Versiones: mientras la app esta en pruebas el numero empieza con 0 (v0.58); cuando des el visto bueno pasa a v1.0."],
+    ["v0.57", "Cuotas: la categoria ahora dice en que gastaste (Hogar, Tecnologia, Regalo...) y ya no existe \"Cuota\" al cargar un gasto. En Cuotas aparece una tarjeta para reasignar la categoria de las compras viejas (con sugerencia). En Inicio, cada categoria muestra cuanto de ella esta en cuotas. Las palabras clave ya no mandan lavadora/celular/tv a Cuota. Las cuotas siguen pasando solas al mes siguiente."],
+    ["v0.56", "Gastos: nuevo boton Duplicar en cada gasto de la lista. Abre el formulario con todo copiado (descripcion, categoria, tarjeta, de quien es, cuotas) y la fecha de hoy; cambias el monto, guardas y listo. No toca el original."],
+    ["v0.55", "Gastos fijos: al cambiar el valor de un gasto que se repite todos los meses, la fecha pasa a ser hoy (fecha de pago) y el mes para pagar no cambia. Si cambias la fecha a mano, se respeta."],
+    ["v0.54", "Sincronizacion: un documento que fallaba ya no frena el resto (antes un solo error dejaba el telefono con datos que nunca llegaban al servidor); la etiqueta muestra Sin enviar (N) si hay datos pendientes; nuevo Diagnostico de sincronizacion en Ajustes con comparacion contra el servidor y boton para subir lo que falta."],
+    ["v0.53", "Cuotas: nueva opcion Otra cantidad (ej. 20 cuotas, de 2 a 60) que calcula la cuota; el bloque de cuotas ahora se ve siempre con tarjeta de credito, ya no esta escondido en Mas opciones; se puede editar a cualquier cantidad."],
+    ["v0.52", "Los ingresos del mes activo tambien se copian al mes adelantado y se actualizan igual que los gastos fijos. Al agregar un ingreso estando en un mes futuro, la fecha propuesta es el dia 1 de ese mes."],
+    ["v0.51", "Mes activo y mes adelantado: la app abre en el primer mes sin cerrar (enero hasta que lo cierres, despues febrero, sin importar la fecha). El mes siguiente ya viene preparado con los gastos fijos (copia real que sigue a los cambios del mes activo) y las cuotas. Al cerrar no se duplica nada."],
+    ["v0.50", "Proyeccion por persona: desde la tarjeta Cuanto me queda, boton Ver (mes) por persona abre ese mes con gastos fijos, cuotas e ingresos como si ya hubieras cerrado el anterior (Dividir, Inicio, Gastos), sin guardar nada."],
+    ["v0.49", "Corregido: la etiqueta de version de arriba decia v45 fija; ahora muestra la version real."],
+    ["v0.48", "Inicio: nueva tarjeta \"Cuanto me queda en (mes)\": proyecta ingresos, gastos fijos y cuotas de un mes futuro (ej. febrero) sin cerrar el mes actual."],
+    ["v0.47", "Agregar gasto: la Fecha del gasto (cuando lo compraste) ahora se ve siempre, arriba de Para pagar en; ya no esta escondida en Mas opciones."],
+    ["v0.46", "Para pagar en: ahora puedes elegir enero y meses siguientes (hasta 4 adelante); si cerraste un mes, el siguiente abierto queda por defecto."],
+    ["v0.45", "Boton Copiar para el Sheet: columnas en el orden de tu hoja, los gastos mas nuevos abajo."],
+    ["v0.44", "Reparto personalizado de un gasto: por porcentaje o por monto (ej. 75/25), el otro se completa solo."],
+    ["v0.43", "Gastos con parte de otra persona (ej. Debora): se carga completo, se cuenta solo tu parte y queda lo que te deben."],
+    ["v0.42", "Gastos: aviso de gastos repetidos con opcion de quitarlos, y boton Copiar para Excel."],
+    ["v0.41", "Recibe los gastos que manda ZTask (mercados): los revisas, eliges tarjeta y categoría, y se cargan sin duplicar."],
+    ["v0.40", "Tabla de Gastos ajustada: ya no se corta a la derecha."],
+    ["v0.39", "El logo nuevo ya no depende de la carpeta icons: va dentro de la pagina."],
+    ["v0.38", "Nuevo logo y tema principal rojo y dorado. Selector de 6 temas tecnológicos con animaciones (boton Tema)."],
+    ["v0.37", "Gastos: columna Se paga en, para ver en que mes se paga cada gasto."],
+    ["v0.36", "Gastos: buscador (nombre, tarjeta, tipo, monto, fecha) en este mes o en todos."],
+    ["v0.35", "Avisos: al registrar un gasto o evento, aviso en la app, en el navegador y por correo a los dos."],
+    ["v0.34", "Gastos: los montos de la tabla se ven con 2 decimales."],
+    ["v0.33", "Decimales con punto o coma al escribir montos en la PC."],
+    ["v0.32", "Tutorial rehecho en lenguaje simple: ver todo o por sección, y botón Tutorial en cada pestaña."],
+    ["v0.31", "Botón de tutorial en cada sección. Restaurante: núcleos por cantidad de personas (ej. 5,1)."],
+    ["v0.30", "Para pagar en arranca siempre en el mes siguiente (noviembre; en diciembre pasa a diciembre). Lo puedes cambiar."],
+    ["v0.29", "Dictar gastos por voz (o escribiendo una frase): monto, descripción, tarjeta, de quién y fecha se completan solos."],
+    ["v0.28", "Eventos: cuenta de restaurante por núcleos con propina, registrar mi parte y compartir. Gastos en tabla ordenable. Compartir lo que se debe con alias."],
+    ["v0.27", "App web instalable (GitHub + Firebase) con puente al Google Sheet: traer cambios, enviar el mes y configuración desde el Sheet."],
+    ["v0.26", "Elegir el mes al crear el Sheet desde Ajustes."],
+    ["v0.25", "Botón Actualizar desde el Sheet, arriba de Ajustes."],
+    ["v0.24", "En Gastos aparece primero el último gasto cargado, como un resumen de tarjeta."],
+    ["v0.23", "El Excel trae solo la tabla de gastos, en el mismo orden que tu tabla."],
+    ["v0.22", "La app abre en el próximo mes a pagar (noviembre) en vez del mes en curso."],
+    ["v0.21", "El Excel que descargas sale con el mismo formato de tu pestaña mensual del Balance Mensual."],
+    ["v0.20", "Nueva pestaña Calculadora (con %, IVA, dólares y usar como monto de un gasto)."],
+    ["v0.19", "Botón Agregar gasto en blanco."],
+    ["v0.18", "Nuevo nombre zwallet, logo y colores rojo, negro y verde."],
+    ["v0.17", "Dividir: arranca vacío; trae fijos y tarjetas, marcas quién pagó y se calcula el saldo neto."],
+    ["v0.16", "Más bonito: animaciones, barra superior corregida, detalle del próximo mes."],
+    ["v0.15", "Botón en Ajustes para crear en Drive un Sheet con los gastos del mes."],
+    ["v0.14", "Traer cambios del Google Sheet (mes más reciente) al abrir la app o con un botón."],
+    ["v0.13", "Cambiar de quién es el gasto a varios a la vez (modo Seleccionar)."],
+    ["v0.12", "Iconos en las secciones y en los gastos, y un diseño más pulido."],
+    ["v0.11", "Orden de las secciones editable, próximo mes a pagar siempre visible en Inicio y permisos al final de Ajustes."],
+    ["v0.10", "Presupuesto individual por mes para cada persona (Eduardo, Zaydi o las que sean), además del grupal."],
+    ["v0.9", "Corrige borrar un gasto y los filtros de categoría. Número de versión, puntos de restauración de datos, borrado masivo en Gastos y acceso a Compartir y permisos."],
+    ["v0.8", "Ubicación de los botones en Ajustes."],
+    ["v0.7", "Resumen del año."],
+    ["v0.6", "Cerrar mes, cuotas y categorías."]
   ];
   var SNAPS = [];
   var SNAPUI = { busy: false, confirm: "", msg: "" };
@@ -2668,9 +2683,9 @@ html[data-fab="center"] .fab { right: auto; left: 50%; transform: translateX(-50
     return dn + " " + z(d.getDate()) + "/" + z(d.getMonth() + 1) + " " + z(d.getHours()) + ":" + z(d.getMinutes());
   }
   function verCard() {
-    return '<section class="card"><h2>Versión de la app</h2><p class="sec-sub">Estás usando la <b>' + APP_VERSION + '</b>.</p><ul class="verlist">' +
+    return '<section class="card"><h2>Versión de la app</h2><p class="sec-sub">Estás usando la <b>' + APP_VERSION + '</b>. Mientras la app está en pruebas el número empieza con 0; cuando des el visto bueno pasa a la v1.0.</p><ul class="verlist">' +
       CHANGELOG.map(function (c) { return "<li><b>" + c[0] + "</b> · " + esc(c[1]) + "</li>"; }).join("") + "</ul>" +
-      '<p class="note" style="margin-top:10px">Para volver a una versión anterior del programa, escríbeme en el chat «volver a v8» (guardo una copia de cada versión). Los datos no cambian al volver de versión; para eso están los puntos de restauración de abajo.</p></section>';
+      '<p class="note" style="margin-top:10px">Para volver a una versión anterior del programa, escríbeme en el chat «volver a v0.50» (guardo una copia de cada versión). Los datos no cambian al volver de versión; para eso están los puntos de restauración de abajo.</p></section>';
   }
   function snapCard() {
     var can = !!(typeof SYNC !== "undefined" && SYNC && SYNC.db && SYNC.canWrite);
@@ -3227,7 +3242,7 @@ html[data-fab="center"] .fab { right: auto; left: 50%; transform: translateX(-50
 
   /* ---------- Eventos ---------- */
   document.addEventListener("click", function (e) {
-    var el = e.target.closest("[data-tab],[data-act],[data-cat],[data-del],[data-sel],[data-delinc],[data-delperson],[data-delcard],[data-delcat],[data-edit],[data-clone],[data-editinc],[data-go],[data-step],[data-mode],[data-setmode],[data-togcard],[data-editcard],[data-bmonthreset],[data-ev],[data-evback],[data-eviedit],[data-evidel],[data-evmdel],[data-onb],[data-delpay],[data-copy],[data-evshare],[data-evimport],[data-evdismiss],[data-evcopy]");
+    var el = e.target.closest("[data-tab],[data-act],[data-cat],[data-del],[data-sel],[data-delinc],[data-delperson],[data-delcard],[data-delcat],[data-edit],[data-clone],[data-cuk],[data-editinc],[data-go],[data-step],[data-mode],[data-setmode],[data-togcard],[data-editcard],[data-bmonthreset],[data-ev],[data-evback],[data-eviedit],[data-evidel],[data-evmdel],[data-onb],[data-delpay],[data-copy],[data-evshare],[data-evimport],[data-evdismiss],[data-evcopy]");
     if (!el) return;
     if (el.hasAttribute("data-onb")) {
       var oa = el.getAttribute("data-onb");
@@ -3267,6 +3282,7 @@ html[data-fab="center"] .fab { right: auto; left: 50%; transform: translateX(-50
     }
     if (el.hasAttribute("data-bmonthreset")) { delete state.bmonth[ui.monthKey]; say("Este mes vuelve a la opción predeterminada.", "ok"); ui.openBudget = true; render(); return; }
     if (el.hasAttribute("data-editcard")) { openCard(el.getAttribute("data-editcard")); return; }
+    if (el.hasAttribute("data-cuk")) { ui.cuMonth = el.getAttribute("data-cuk"); render(); return; }
     if (el.hasAttribute("data-clone")) { openGasto(null, el.getAttribute("data-clone")); return; }
     if (el.hasAttribute("data-edit")) { openGasto(el.getAttribute("data-edit")); return; }
     if (el.hasAttribute("data-editinc")) { openIngreso(el.getAttribute("data-editinc")); return; }
