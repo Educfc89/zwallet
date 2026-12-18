@@ -1511,6 +1511,8 @@ html[data-fab="center"] .fab { right: auto; left: 50%; transform: translateX(-50
     return '<section class="card accent"><h2>' + title + '</h2><ul class="list" style="margin-top:8px">' + rows + "</ul></section>";
   }
   document.addEventListener("click", function (e) {
+    var cb = e.target.closest && e.target.closest("[data-cupaid]");
+    if (cb) { ui.cuPaid = !ui.cuPaid; render(); return; }
     var b = e.target.closest && e.target.closest("[data-who]"); if (!b) return;
     var id = b.getAttribute("data-who"), sl = whoSel();
     if (!id) ui.who = []; else { var i = sl.indexOf(id); if (i >= 0) sl.splice(i, 1); else sl.push(id); }
@@ -1674,16 +1676,6 @@ html[data-fab="center"] .fab { right: auto; left: 50%; transform: translateX(-50
   });
 
   /* ----- Cuotas ----- */
-  function cuMonthPanel(keys, K) {
-    var chips = '<div class="actions" style="margin-top:10px;gap:6px;flex-wrap:wrap">' + keys.map(function (k) { return '<button class="btn small' + (k === K ? " primary" : "") + '" type="button" data-cuk="' + k + '" aria-pressed="' + (k === K) + '">' + MES3[+k.slice(5) - 1] + (k.slice(0, 4) !== keys[0].slice(0, 4) && +k.slice(5) === 1 ? " " + k.slice(0, 4) : "") + "</button>"; }).join("") + "</div>";
-    var L = chargesOf(K).filter(function (c) { return c.label && whoMatch(c.t); }).map(function (c) { var pr = c.label.split("/"), r = +pr[1] - +pr[0]; return { c: c, i: +pr[0], n: +pr[1], r: r }; });
-    L.sort(function (a, b) { return a.r - b.r || b.c.amt - a.c.amt; });
-    var wsel = whoSel().length && dos();
-    var tot = L.reduce(function (t, x) { return t + whoAmt(x.c, K); }, 0), after = L.reduce(function (t, x) { return t + x.r * whoAmt(x.c, K); }, 0);
-    var rows = L.length ? L.map(function (x) { return '<li class="snaprow" style="grid-template-columns:1fr auto"><span>' + esc(x.c.t.desc) + " <small>(cuota " + x.i + " de " + x.n + (x.r === 0 ? " · es la última" : " · faltan " + x.r + " después") + ')</small></span><b class="num">' + fmt(whoAmt(x.c, K)) + "</b></li>"; }).join("") : '<li class="empty">No hay cuotas este mes.</li>';
-    return chips + '<h3 style="margin:14px 0 6px">Cuotas de ' + esc(monthName(K)) + " " + K.slice(0, 4) + (wsel ? " · parte de " + whoSel().map(personName).join(" y ") : "") + '</h3><ul class="list">' + rows + "</ul>" +
-      (L.length ? '<p class="note" style="margin-top:8px">Total del mes: <b class="num">' + fmt(tot) + '</b> · Después de ' + esc(monthName(K)) + " quedan <b class=\"num\">" + fmt(after) + "</b> en cuotas de estas compras.</p>" : "");
-  }
   function catFixCard() {
     var L = state.tx.filter(function (t) { return t.cat === "cuota"; });
     if (!L.length) return "";
@@ -1694,27 +1686,69 @@ html[data-fab="center"] .fab { right: auto; left: 50%; transform: translateX(-50
     }).join("");
     return '<section class="card accent"><h2>Ordena la categoría de tus cuotas</h2><p class="sec-sub">Estas compras tienen la categoría "Cuota". Elige en qué las gastaste (ya te sugerí una). Siguen apareciendo aquí en Cuotas y pasan solas al mes siguiente.</p><ul class="list" style="margin-top:10px">' + rows + '</ul><div class="actions" style="margin-top:12px"><button class="btn primary" type="button" data-act="cuotacat">Guardar categorías</button></div></section>';
   }
-  function viewCuotas() {
-    var P = plans().filter(function (p) { return whoMatch(p.t); }), active = P.filter(function (p) { return p.pending > 0; }), done = P.filter(function (p) { return p.pending === 0 && p.end >= CUR_KEY; }), old = P.filter(function (p) { return p.pending === 0 && p.end < CUR_KEY; });
-    function byEnd(a, b) { return a.end < b.end ? -1 : a.end > b.end ? 1 : a.pending - b.pending || b.cuota - a.cuota; }
-    active.sort(byEnd); done.sort(byEnd);
-    var debt = active.reduce(function (s, p) { return s + p.left * whoFrac(p.t, CUR_KEY); }, 0);
-    var NK = shiftKey(CUR_KEY, 1), thisM = chargesOf(CUR_KEY).filter(function (c) { return c.label && whoMatch(c.t); }).reduce(function (s, c) { return s + whoAmt(c, CUR_KEY); }, 0), nextM = chargesOf(NK).filter(function (c) { return c.label && whoMatch(c.t); }).reduce(function (s, c) { return s + whoAmt(c, NK); }, 0);
-    var keys = [], vals = [];
-    for (var i = 0; i < 9; i++) { var kk = shiftKey(CUR_KEY, i); keys.push(kk); vals.push(chargesOf(kk).filter(function (c) { return c.label && whoMatch(c.t); }).reduce(function (s, c) { return s + whoAmt(c, kk); }, 0)); }
-    var extra = active.reduce(function (s, p) { return s + (p.total - p.t.amt) * (p.pending / p.n); }, 0);
-    var KM = ui.cuMonth && keys.indexOf(ui.cuMonth) >= 0 ? ui.cuMonth : keys[0];
-    function planHtml(p) {
-      var t = p.t;
-      return '<div class="plan"><div class="plan-top"><b>' + esc(t.desc) + '</b><span class="num"><b>' + fmt(p.cuota) + '</b> por cuota</span></div><div class="prog" role="img" aria-label="' + p.paid + " de " + p.n + ' cuotas pagadas"><span style="width:' + (p.paid / p.n * 100).toFixed(0) + '%"></span></div>' +
-        "<small>" + (p.pending ? (p.paid ? "Cuota " + p.paid + " de " + p.n + ". " : "Aún no empieza. ") + "Faltan " + p.pending + ", quedan " + fmt(p.left) + ". Termina en " + monthName(p.end) + " " + p.end.slice(0, 4) + "." : "Terminada: " + p.n + " cuotas pagadas.") + "</small>" +
-        "<small>" + esc(cardName(t.card)) + " · compra del " + ddmm(t.date) + "/" + t.date.slice(0, 4) + " por " + fmt(t.amt) + " · " + (t.inst.free ? "sin interés" : "con recargo de " + t.inst.rate + "% (total " + fmt(p.total) + ")") + (dos() ? " · de " + esc(ownerLabel(t)) : "") + '</small><div class="actions"><button class="btn small" type="button" data-edit="' + t.id + '">' + IEDIT + "Editar</button></div></div>";
+  /* ----- Cuotas: qué falta pagar, mes a mes ----- */
+  function cuPlans() {
+    var AK = activeKey();
+    return state.tx.filter(function (t) { return t.inst && t.inst.n > 1 && whoMatch(t); }).map(function (t) {
+      var n = t.inst.n, i = mDiff(t.pm, AK), c = cuotaOf(t), paid = Math.max(0, Math.min(n, i)), pend = n - paid;
+      return { t: t, n: n, i: i, paid: paid, pending: pend, cuota: c, left: pend * c, total: planTotal(t), end: shiftKey(t.pm, n - 1) };
+    });
+  }
+  function cuDue(t) { var cd = cardOf(t.card), d = cd && parseInt(cd.due, 10); return d >= 1 && d <= 31 ? " (vence el día " + d + ")" : ""; }
+  function cuItems(Q, K) {
+    return Q.map(function (p) { var idx = mDiff(p.t.pm, K); return idx >= 0 && idx < p.n ? { p: p, idx: idx, r: p.n - 1 - idx, amt: p.cuota * whoFrac(p.t, K) } : null; }).filter(Boolean).sort(function (a, b) { return a.r - b.r || b.amt - a.amt; });
+  }
+  function cuMonthPanel(keys, K) {
+    return '<div class="actions" style="margin-top:10px;gap:6px;flex-wrap:wrap">' + keys.map(function (k) { return '<button class="btn small' + (k === K ? " primary" : "") + '" type="button" data-cuk="' + k + '" aria-pressed="' + (k === K) + '">' + MES3[+k.slice(5) - 1] + (k.slice(0, 4) !== keys[0].slice(0, 4) && +k.slice(5) === 1 ? " " + k.slice(0, 4) : "") + "</button>"; }).join("") + "</div>";
+  }
+  function cuAgenda(Q, AK, K) {
+    if (!Q.length) return "";
+    var wsel = whoSel().length && dos(), first = AK, last = AK;
+    Q.forEach(function (p) { if (p.end > last) last = p.end; if (ui.cuPaid && p.t.pm < first) first = p.t.pm; });
+    if (first < shiftKey(AK, -24)) first = shiftKey(AK, -24);
+    var blocks = [], k = first, guard = 0;
+    while (k <= last && guard++ < 60) {
+      var L = cuItems(Q, k);
+      if (L.length) {
+        var tot = L.reduce(function (s, x) { return s + x.amt; }, 0), nAfter = L.reduce(function (s, x) { return s + x.r; }, 0), amtAfter = L.reduce(function (s, x) { return s + x.r * x.amt; }, 0);
+        var st = k < AK ? "ya pagadas" : k === AK ? "se pagan ahora" : "pendientes";
+        var rows = L.map(function (x) {
+          var t = x.p.t;
+          return '<li class="snaprow" style="grid-template-columns:1fr auto"><span><b>' + esc(t.desc) + '</b> <small>· ' + esc(catOf(t.cat).name) + " · " + esc(cardName(t.card)) + "</small><br><small><b>Cuota " + (x.idx + 1) + " de " + x.p.n + "</b> · " + (x.r === 0 ? "es la última" : "faltan " + x.r + " después") + " · se acaba en " + esc(monthName(x.p.end)) + " " + x.p.end.slice(0, 4) + esc(cuDue(t)) + '</small></span><b class="num">' + fmt(x.amt) + "</b></li>";
+        }).join("");
+        blocks.push('<details class="bbox"' + (k === K ? " open" : "") + '><summary><b>' + esc(monthName(k)) + " " + k.slice(0, 4) + "</b> · " + st + " · " + L.length + (L.length === 1 ? " cuota" : " cuotas") + " · <b>" + fmt(tot) + "</b>" + (k >= AK ? " · después faltan " + nAfter + (nAfter === 1 ? " cuota" : " cuotas") + (nAfter ? " (" + fmt(amtAfter) + ")" : "") : "") + '</summary><ul class="list" style="margin-top:8px">' + rows + "</ul></details>");
+      }
+      k = shiftKey(k, 1);
     }
-    var whoCu = whoBox(chargesOf(KM).filter(function (c) { return c.label && whoMatch(c.t); }).map(function (c) { return { t: c.t, key: KM, amt: netOf(c), label: c.label }; }), "Lo que debe pagar cada uno en " + monthName(KM)) + whoBox(active.map(function (p) { return { t: p.t, key: CUR_KEY, amt: p.left, label: "c" }; }), "Lo que le queda por pagar a cada uno en cuotas");
-    return catFixCard() + '<section class="card"><div class="sec-head"><div><h2>Cuotas pendientes</h2><p class="sec-sub">Todo lo que ya te comprometiste a pagar.</p></div><div class="actions">' + xlsxBtn() + "</div></div>" + statusP() +
-      '<dl class="stats"><div><dt>Deuda en cuotas</dt><dd class="num">' + fmt(debt) + '</dd></div><div><dt>Este mes</dt><dd class="num">' + fmt(thisM) + '</dd></div><div><dt>Mes que viene</dt><dd class="num">' + fmt(nextM) + '</dd></div><div><dt>Planes activos</dt><dd class="num">' + active.length + "</dd></div>" + (extra > 0 ? '<div><dt>Intereses por pagar</dt><dd class="num neg">' + fmt(extra) + "</dd></div>" : "") + "</dl>" + whoChips() + "</section>" + whoCu +
-      '<div class="grid2"><section class="card"><h2>Cuotas por mes</h2><p class="sec-sub">Toca una barra o un mes para ver qué cuotas caen en ese mes.</p>' + bars(keys, vals, KM, 0, "Cuotas a pagar por mes", true) + cuMonthPanel(keys, KM) + '</section><section class="card"><h2>Planes en curso</h2>' + (active.length ? active.map(planHtml).join("") : '<p class="empty">No tienes cuotas pendientes.</p>') + "</section></div>" +
-      (done.length ? '<section class="card"><h2>Última cuota este mes</h2><p class="sec-sub">Después de este mes ya no se pagan.</p>' + done.map(planHtml).join("") + "</section>" : "") + (old.length ? '<details class="bbox"><summary>Cuotas ya terminadas (' + old.length + ')</summary>' + old.map(planHtml).join("") + "</details>" : "");
+    return '<section class="card"><div class="sec-head"><div><h2>Mes a mes: qué cuotas te faltan' + (wsel ? " · parte de " + esc(whoSel().map(personName).join(" y ")) : "") + '</h2><p class="sec-sub">En cada mes ves qué compras tienen cuota, en qué número van, cuántas faltan y cuándo se acaban. Los montos son los de cada cuota' + (wsel ? " (la parte de la persona marcada)" : "") + ".</p></div>" +
+      '<div class="actions"><button class="btn small" type="button" data-cupaid="1" aria-pressed="' + (!!ui.cuPaid) + '">' + (ui.cuPaid ? "Ocultar las ya pagadas" : "Mostrar también las ya pagadas") + "</button></div></div>" + (blocks.join("") || '<p class="empty">No hay cuotas.</p>') + "</section>";
+  }
+  function viewCuotas() {
+    var AK = activeKey(), NK = shiftKey(AK, 1), Q = cuPlans();
+    var active = Q.filter(function (p) { return p.pending > 0; }).sort(function (a, b) { return a.end < b.end ? -1 : a.end > b.end ? 1 : a.pending - b.pending || b.cuota - a.cuota; });
+    var finished = Q.filter(function (p) { return p.pending === 0; }).sort(function (a, b) { return a.end < b.end ? 1 : -1; });
+    var debt = active.reduce(function (s, p) { return s + p.left * whoFrac(p.t, AK); }, 0);
+    var sumM = function (k) { return cuItems(Q, k).reduce(function (s, x) { return s + x.amt; }, 0); };
+    var cnt = active.reduce(function (s, p) { return s + p.pending; }, 0);
+    var keys = [], vals = [];
+    for (var i = 0; i < 9; i++) { var kk = shiftKey(AK, i); keys.push(kk); vals.push(sumM(kk)); }
+    var extra = active.reduce(function (s, p) { return s + (p.total - p.t.amt) * (p.pending / p.n); }, 0);
+    var KM = ui.cuMonth && ui.cuMonth >= keys[0] ? ui.cuMonth : keys[0];
+    function planHtml(p) {
+      var t = p.t, fin = p.pending === 0, started = p.i >= 0;
+      return '<div class="plan"><div class="plan-top"><b>' + esc(t.desc) + '</b><span class="num"><b>' + fmt(p.cuota) + '</b> por cuota</span></div><div class="prog" role="img" aria-label="' + p.paid + " de " + p.n + ' cuotas pagadas"><span style="width:' + (p.paid / p.n * 100).toFixed(0) + '%"></span></div>' +
+        (fin ? "<small><b>Terminada:</b> las " + p.n + " cuotas ya están pagadas (la última fue en " + esc(monthName(p.end)) + " " + p.end.slice(0, 4) + ").</small>" :
+          "<small>" + (started ? "<b>Cuota " + (p.i + 1) + " de " + p.n + "</b> en " + esc(monthName(AK)) + ". Ya pagadas: " + p.paid + "." : "<b>Todavía no empieza</b>: la primera cuota es en " + esc(monthName(t.pm)) + " " + t.pm.slice(0, 4) + ".") + "</small>" +
+          "<small><b>Faltan " + p.pending + (p.pending === 1 ? " cuota" : " cuotas") + "</b> por pagar (" + fmt(p.left) + ")" + (started ? ", incluida la de " + esc(monthName(AK)) : "") + ". <b>Se acaba en " + esc(monthName(p.end)) + " " + p.end.slice(0, 4) + "</b>" + esc(cuDue(t)) + ".</small>") +
+        "<small>" + esc(catOf(t.cat).name) + " · " + esc(cardName(t.card)) + " · compra del " + ddmm(t.date) + "/" + t.date.slice(0, 4) + " por " + fmt(t.amt) + " · " + (t.inst.free ? "sin interés" : "con recargo de " + t.inst.rate + "% (total " + fmt(p.total) + ")") + (dos() ? " · de " + esc(ownerLabel(t)) : "") + '</small><div class="actions"><button class="btn small" type="button" data-edit="' + t.id + '">' + IEDIT + "Editar</button></div></div>";
+    }
+    var whoCu = whoBox(cuItems(Q, KM).map(function (x) { return { t: x.p.t, key: KM, amt: x.p.cuota, label: "c" }; }), "Lo que debe pagar cada uno en " + monthName(KM)) + whoBox(active.map(function (p) { return { t: p.t, key: AK, amt: p.left, label: "c" }; }), "Lo que le queda por pagar a cada uno en cuotas");
+    return catFixCard() + '<section class="card"><div class="sec-head"><div><h2>Cuotas pendientes</h2><p class="sec-sub">Lo que todavía tienes que pagar en cuotas, de cualquier categoría (Hogar, Regalo, Tecnología…). Se cuenta desde ' + esc(monthName(AK)) + ", el mes que está abierto.</p></div><div class=\"actions\">" + xlsxBtn() + "</div></div>" + statusP() +
+      '<dl class="stats"><div><dt>Cuotas que faltan</dt><dd class="num">' + cnt + '</dd></div><div><dt>Deuda en cuotas</dt><dd class="num">' + fmt(debt) + '</dd></div><div><dt>En ' + esc(monthName(AK)) + '</dt><dd class="num">' + fmt(sumM(AK)) + '</dd></div><div><dt>En ' + esc(monthName(NK)) + '</dt><dd class="num">' + fmt(sumM(NK)) + '</dd></div><div><dt>Compras en cuotas</dt><dd class="num">' + active.length + "</dd></div>" + (extra > 0 ? '<div><dt>Intereses por pagar</dt><dd class="num neg">' + fmt(extra) + "</dd></div>" : "") + "</dl>" + whoChips() + "</section>" + whoCu +
+      '<section class="card"><h2>Cuotas por mes</h2><p class="sec-sub">Toca una barra o un mes para abrir ese mes abajo.</p>' + bars(keys, vals, KM, 0, "Cuotas a pagar por mes", true) + cuMonthPanel(keys, KM) + "</section>" +
+      cuAgenda(Q, AK, KM) +
+      '<section class="card"><h2>Compras en cuotas</h2><p class="sec-sub">Ordenadas: arriba las que se acaban primero.</p>' + (active.length ? active.map(planHtml).join("") : '<p class="empty">No tienes cuotas pendientes.</p>') + "</section>" +
+      (finished.length ? '<details class="bbox"><summary>Cuotas ya terminadas (' + finished.length + ')</summary>' + finished.map(planHtml).join("") + "</details>" : "");
   }
 
   /* ----- Tarjetas ----- */
@@ -2607,7 +2641,7 @@ html[data-fab="center"] .fab { right: auto; left: 50%; transform: translateX(-50
     { id: "excel", n: "Repetidos y copiar a Excel", go: "gastos", what: "Dos ayudas en Gastos para que las cuentas cuadren.", b: ["Si la app ve el mismo gasto dos veces en un mes, aparece un aviso amarillo. Toca \"Revisar\" y quita los repetidos (se puede deshacer).", "\"Copiar para Excel\" copia la tabla que estás viendo, con el total y la parte de cada uno. Luego pega en Excel con Ctrl+V.", "Los montos se copian con coma decimal, para que Excel en español los tome como números."] },
     { id: "voz", n: "Dictar por voz", go: "gastos:add", what: "En vez de escribir, hablas y la app llena el gasto por ti.", b: ["Toca \"🎤 Dictar\" (o \"Hablar\" dentro de \"Agregar gasto\"). La primera vez el celular pide permiso para el micrófono: dile que sí.", "Di todo en una frase. Por ejemplo: \"gasté quince mil en McDonald's con la Visa Galicia\".", "Entiende cosas como \"veinte lucas\", \"ayer\", \"en 6 cuotas\" o \"de los dos\".", "La app llena el formulario y te cuenta qué entendió. Revisa y toca \"Guardar gasto\": nada se guarda solo.", "Si tu celular no deja dictar, escribe la frase en el cuadro y toca \"Aplicar\"."] },
     { id: "tarjetas", n: "Tarjetas", go: "tarjetas", what: "Aquí van tus formas de pagar: tarjetas, efectivo, billetera.", b: ["Cada tarjeta muestra cuánto llevas gastado con ella este mes.", "Para crear una, toca agregar y ponle un nombre fácil de reconocer (ej. \"Visa Galicia Ed\").", "Puedes anotar el día que cierra y el día que vence, para acordarte de pagarla.", "También puedes crear \"Efectivo\" o \"Gasto Fijo\" para lo que no es tarjeta.", "Nunca escribas el número de la tarjeta: la app no lo necesita y no lo acepta."] },
-    { id: "cuotas", n: "Cuotas", go: "cuotas", what: "Si compraste algo \"en cuotas\", aquí ves cuánto te falta por pagar.", b: ["Responsable: marca una o varias personas y ves solo sus cuotas y las compartidas; los totales, las barras y la lista del mes muestran la parte de esa persona, y aparece cuánto le queda por pagar a cada una.", "Los planes en curso salen ordenados: arriba los que terminan primero. Toca una barra de \"Cuotas por mes\" (o el botón del mes) y debajo ves qué cuotas caen en ese mes, cuántas faltan después y cuánto queda en total.", "Una compra en cuotas es pagar un poco cada mes en lugar de todo de una vez.", "Al agregar el gasto con una tarjeta de crédito, aparece \"¿En cuántas cuotas?\". Elige cuántas.", "\"Sin interés\" significa que no te cobran de más. Si te cobran extra, desmárcalo y pon el porcentaje.", "En esta pestaña ves cuánto debes en total, cuántas cuotas faltan y cuándo termina cada compra."] },
+    { id: "cuotas", n: "Cuotas", go: "cuotas", what: "Si compraste algo \"en cuotas\", aquí ves cuánto te falta por pagar.", b: ["Mes a mes: cada mes se abre y muestra las compras que tienen cuota ese mes, con \"Cuota 12 de 18\", cuántas faltan después y en qué mes se acaba. Arriba ves cuántas cuotas faltan en total y la deuda. Con el botón \"Mostrar también las ya pagadas\" ves los meses anteriores. Cuenta desde el mes que tienes abierto: si cerraste diciembre, empieza en enero.", "Responsable: marca una o varias personas y ves solo sus cuotas y las compartidas; los totales, las barras y la lista del mes muestran la parte de esa persona, y aparece cuánto le queda por pagar a cada una.", "Los planes en curso salen ordenados: arriba los que terminan primero. Toca una barra de \"Cuotas por mes\" (o el botón del mes) y debajo ves qué cuotas caen en ese mes, cuántas faltan después y cuánto queda en total.", "Una compra en cuotas es pagar un poco cada mes en lugar de todo de una vez.", "Al agregar el gasto con una tarjeta de crédito, aparece \"¿En cuántas cuotas?\". Elige cuántas.", "\"Sin interés\" significa que no te cobran de más. Si te cobran extra, desmárcalo y pon el porcentaje.", "En esta pestaña ves cuánto debes en total, cuántas cuotas faltan y cuándo termina cada compra."] },
     { id: "ingresos", n: "Ingresos", go: "ingresos:add", what: "Lo que entra: tu sueldo y cualquier otra plata que recibes.", b: ["Toca agregar y anota el monto y de dónde viene (sueldo, trabajo extra, alquiler…).", "Si son dos, marca de quién es cada ingreso.", "Con esto la app sabe cuánto te sobra cada mes y cuánto estás ahorrando.", "Los consejos te avisan cuando ya gastaste la mitad, tres cuartos o casi todo lo que entra."] },
     { id: "dividir", n: "Dividir", go: "dividir", what: "Solo aparece si usan la app entre dos o más. Dice quién le debe a quién.", b: ["En cada tarjeta marcas quién la pagó este mes.", "La app suma lo que le toca a cada uno y te dice cuánto debe pasarle uno al otro.", "Al agregar un gasto marcas si es de uno, del otro o de los dos mitad y mitad.", "Para ver lo que le tocó a cada persona, mira \"Gasto por participante\"."] },
     { id: "eventos", n: "Eventos y restaurante", go: "eventos", what: "Para gastos de un grupo: una cena, un asado, un viaje, un cumpleaños.", b: ["Toca \"Nuevo evento\", ponle nombre y anota quiénes van.", "Cada vez que alguien compra algo, lo anotas y dices para quiénes fue.", "La app dice cuánto puso cada uno, cuánto le tocaba y quién le paga a quién.", "\"Cuenta de restaurante\": dices cuántas son las personas y agrupas por familia. Opción 1: escribes cuántos hay en cada grupo (ejemplo 5,1 = una familia de 5 y uno solo). Opción 2: cada uno por separado.", "Anotas cada plato y a qué grupo le tocó. La propina arranca en 10% y la puedes cambiar.", "Al final ves cuánto paga cada grupo con y sin propina, y puedes compartirlo por WhatsApp o anotar tu parte como gasto."] },
@@ -2653,9 +2687,10 @@ html[data-fab="center"] .fab { right: auto; left: 50%; transform: translateX(-50
   }
 
   /* Versión de la app y puntos de restauración */
-  var APP_VERSION = "v0.59";
+  var APP_VERSION = "v0.60";
   (function () { var el = document.getElementById("appver"); if (el) el.textContent = "" + APP_VERSION; })();
   var CHANGELOG = [
+    ["v0.60", "Cuotas rehecha para que se entienda lo que falta: arriba cuantas cuotas faltan y la deuda (desde el mes abierto); \"Mes a mes\" abre cada mes con sus cuotas: compra, categoria, tarjeta, \"cuota 12 de 18\", cuantas faltan despues y cuando se acaba (con el dia de vencimiento de la tarjeta si lo cargaste); boton para mostrar tambien las ya pagadas; \"Compras en cuotas\" con las que se acaban primero arriba. Cuenta las cuotas desde el mes abierto (si cerraste diciembre, desde enero)."],
     ["v0.59", "Responsables: en Gastos y en Cuotas puedes marcar una o varias personas (Eduardo, Zaydi...). Ves lo de esa persona y lo compartido (Ambos), y abajo sale cuanto debe pagar cada una: propios, su parte de lo compartido y lo que va en cuotas. En Cuotas tambien: deuda restante, este mes, mes que viene y las barras por mes con su parte."],
     ["v0.58", "Cuotas: los planes en curso se ordenan por la proxima a terminar (arriba las que vencen primero). Las barras de Cuotas por mes se pueden tocar (o elegir el mes con los botones) y abajo salen las cuotas de ese mes, cuantas faltan despues y el total que queda. Versiones: mientras la app esta en pruebas el numero empieza con 0 (v0.58); cuando des el visto bueno pasa a v1.0."],
     ["v0.57", "Cuotas: la categoria ahora dice en que gastaste (Hogar, Tecnologia, Regalo...) y ya no existe \"Cuota\" al cargar un gasto. En Cuotas aparece una tarjeta para reasignar la categoria de las compras viejas (con sugerencia). En Inicio, cada categoria muestra cuanto de ella esta en cuotas. Las palabras clave ya no mandan lavadora/celular/tv a Cuota. Las cuotas siguen pasando solas al mes siguiente."],
